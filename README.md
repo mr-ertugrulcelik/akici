@@ -57,8 +57,8 @@ git add -A && git commit -m "…" && git push
 | `tools/build_data.py` | Kaynakları `data/words.json` ve `data/grammar.json` olarak birleştirir |
 
 ```bash
-python3 tools/validate_words.py data/words/w1.json   # her dosya için
-python3 tools/validate_grammar.py data/grammar/g1.json
+python3 tools/validate_words.py data/words/w1.json tools/chunks/chunk1.json   # w1..w6
+python3 tools/validate_grammar.py data/grammar/g1.json 1 36                   # g2: 37 73, g3: 74 115
 python3 tools/build_data.py
 ```
 
