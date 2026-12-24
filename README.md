@@ -23,21 +23,29 @@ python3 -m http.server 8765
 
 Service worker ve sesler yalnızca `localhost` veya HTTPS üzerinde çalışır.
 
-## Yayına alma
+## Yayın (otomatik)
 
-Klasörün tamamını herhangi bir statik barındırma servisine yükleyin. Hepsi HTTPS
-ve gzip/brotli sıkıştırmayı kendiliğinden sağlar:
+Canlı adres: **https://mr-ertugrulcelik.github.io/akici/**
 
-- **Netlify:** klasörü app.netlify.com/drop sayfasına sürükleyin.
-- **Vercel:** `npx vercel deploy --prod` (framework: "Other", build komutu yok).
-- **GitHub Pages:** depoya gönderin, Settings → Pages → kök klasör.
-- **Cloudflare Pages:** build komutu boş, çıktı klasörü `/`.
+`main` dalına yapılan her `git push`, GitHub Actions'taki `.github/workflows/deploy.yml` iş akışını çalıştırır. İş akışı sırasıyla şunları yapar:
 
-Tüm yollar göreli olduğu için uygulama bir alt klasörden de sunulabilir.
+1. Tüm kelime ve gramer dosyalarını doğrular.
+2. `tools/build_data.py` ile veriyi derler ve service worker sürümünü damgalar.
+3. Siteyi GitHub Pages'e yayınlar.
 
-**Her yayında:** `sw.js` içindeki `VERSION` değerini artırın (veya
-`python3 tools/build_data.py` çalıştırın). Böylece kullanıcıların önbelleği
-yenilenir ve uygulama içinde "Yeni sürüm hazır" bildirimi çıkar.
+Bu işlem 1–2 dakika sürer. Telefona kurulmuş uygulama yeni sürümü arka planda kendiliğinden alır.
+
+```bash
+python3 tools/build_data.py      # yerelde derle ve test et
+git add -A && git commit -m "…" && git push
+```
+
+İleride kendi alan adını bağlamak için:
+
+1. GitHub'da Settings → Pages → Custom domain bölümüne alan adını yaz.
+2. Alan adını aldığın firmanın DNS panelinde kayıt ekle:
+   - www için GitHub kullanıcı adının `github.io` adresine (`mr-ertugrulcelik.github.io`) bir CNAME kaydı ekle.
+   - Kök alan adı için GitHub'ın dört A kaydını ekle: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
 
 ## İçeriği güncelleme
 
