@@ -1,0 +1,44 @@
+# Every push to main: validate content, check the build is fresh, publish to GitHub Pages.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate content
+        run: |
+          for i in 1 2 3 4 5 6; do python3 tools/validate_words.py data/words/w$i.json tools/chunks/chunk$i.json; done
+          python3 tools/validate_grammar.py data/grammar/g1.json 1 36
+          python3 tools/validate_grammar.py data/grammar/g2.json 37 73
+          python3 tools/validate_grammar.py data/grammar/g3.json 74 115
+      - name: Build (data + service worker version)
+        run: python3 tools/build_data.py
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp -R index.html manifest.webmanifest sw.js css js icons fonts _site/
+          mkdir _site/data && cp data/words.json data/grammar.json _site/data/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
