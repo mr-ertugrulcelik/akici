@@ -96,8 +96,8 @@ export async function render(root, ctx) {
 
   <h3 class="section-title">İlerlemen</h3>
   <div class="stats-grid">
-    <div class="stat"><b>${ws.mastered}</b><span>Öğrenilen</span></div>
-    <div class="stat"><b>${ws.learning}</b><span>Öğreniliyor</span></div>
+    <a class="stat link" href="#/words?st=mastered"><b>${ws.mastered}</b><span>Öğrenilen</span></a>
+    <a class="stat link" href="#/words?st=learning"><b>${ws.learning}</b><span>Öğreniliyor</span></a>
     <div class="stat"><b>${d.nw}</b><span>Bugün yeni</span></div>
   </div>`;
 

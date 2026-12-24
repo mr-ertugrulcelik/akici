@@ -1208,3 +1208,31 @@ body.no-tab .toast { bottom: calc(var(--safe-b) + 110px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ---- words: status filter, learning view ---- */
+.status-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: var(--surface-2); }
+.status-seg button {
+  border: 0; background: transparent; border-radius: 12px; min-height: 52px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  color: var(--ink-3); font-weight: 700; font-size: 12.5px; line-height: 1.15; transition: background-color var(--d) var(--ease), color var(--d), box-shadow var(--d), transform var(--d-fast);
+}
+.status-seg button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.status-seg button b { font-size: 15px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.status-seg button:active { transform: scale(.96); }
+.status-seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(14, 19, 48, .08), 0 2px 8px rgba(14, 19, 48, .06); }
+.status-seg button.on b { color: var(--cobalt); }
+.seg.chips { margin-top: 10px; }
+.seg.chips button { display: inline-flex; align-items: center; gap: 6px; height: 34px; font-size: 13.5px; }
+.seg.chips button svg { width: 16px; height: 16px; }
+.wrow .side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; }
+.wrow .when { font-size: 11px; font-weight: 700; color: var(--ink-4); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wrow .when.due { color: var(--cobalt); }
+.wrow .when.ok { color: var(--turq-ink); }
+.learn-sum { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 14px 16px; }
+.learn-sum b { font-size: 15px; }
+.learn-sum p { margin: 3px 0 0; font-size: var(--t-13); color: var(--ink-3); line-height: 1.4; }
+.learn-sum .btn { flex: none; }
+.entry-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.entry-stats span { background: var(--surface-2); border-radius: 12px; padding: 8px 4px; text-align: center; font-size: 11.5px; color: var(--ink-3); font-weight: 650; }
+.entry-stats b { display: block; font-size: 17px; color: var(--ink); font-weight: 800; }
+a.stat.link { text-decoration: none; color: inherit; transition: transform var(--d-fast); }
+a.stat.link:active { transform: scale(.97); }

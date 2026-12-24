@@ -1,5 +1,5 @@
 // Word learning & review session engine.
-import { S, introduce, markKnown, grade, addXp, touchStreak, day, save, MASTERED } from '../store.js';
+import { S, introduce, proveKnown, grade, addXp, touchStreak, day, save, MASTERED } from '../store.js';
 import { nextNewWords, dueWords, distractors, W, allWords, newLeftToday, posTr, CATS, headword, findToken, gapOptions, homophones } from '../data.js';
 import { Audio } from '../audio.js';
 import { icon, esc, pic, shuffle, confetti, sfx, toast, modal, buzz, countUp } from '../ui.js';
@@ -106,9 +106,22 @@ export async function render(root, { params, go }) {
       const step = queue.shift();
       detach && detach(); detach = null;
       if (step.kind === 'intro') {
-        const isKnown = await intro(step.w);
+        const claims = await intro(step.w);
         if (quit) return;
-        if (isKnown) { known.add(step.w.id); dropWord(step.w.id); }
+        if (claims) {
+          // "Biliyorum": the app checks it instead of taking the learner's word for it.
+          const ok = await exercise({ kind: 'ex', w: step.w, type: 'spell', proof: true });
+          if (quit) return;
+          answered++; firstTries++;
+          if (ok) {
+            proveKnown(step.w.id); result.set(step.w.id, true); known.add(step.w.id); dropWord(step.w.id);
+            rightFirst++; combo++; bestCombo = Math.max(bestCombo, combo); xp += XP_RIGHT;
+            toast(`Biliyormuşsun! "${headword(step.w)}" birkaç gün sonra tekrar sorulacak.`, 2600);
+          } else {
+            combo = 0; result.set(step.w.id, false); // counts as a miss: the word starts from the first box
+            toast('Sorun değil, bu kelimeyi birlikte öğrenelim.', 2200);
+          }
+        }
         done++; continue;
       }
       if (known.has(step.w.id)) { done++; continue; }
@@ -151,15 +164,14 @@ export async function render(root, { params, go }) {
     autoplay(headword(w));
     return new Promise((res) => {
       const bar2 = document.createElement('div'); bar2.className = 'footer-bar';
-      bar2.innerHTML = `<div class="in two"><button class="btn secondary" data-k>Zaten biliyorum</button><button class="btn" data-c>Öğrendim ${icon('chev')}</button></div>`;
+      bar2.innerHTML = `<div class="in two"><button class="btn secondary" data-k>Biliyorum, sına</button><button class="btn" data-c>Devam ${icon('chev')}</button></div>`;
       root.querySelector('.footer-bar')?.remove(); root.appendChild(bar2);
       const onKey = (e) => { if (e.key === 'Enter' && !modalOpen() && !e.target.closest?.('button')) { e.preventDefault(); end(false); } };
       let ended = false;
-      const end = (isKnown) => {
+      const end = (claims) => {
         if (ended) return; ended = true;
         document.removeEventListener('keydown', onKey); bar2.remove();
-        if (isKnown) { markKnown(w.id); toast(`"${headword(w)}" bilinen kelimelerine eklendi`); }
-        res(isKnown);
+        res(claims);
       };
       bar2.querySelector('[data-c]').onclick = () => end(false);
       bar2.querySelector('[data-k]').onclick = () => end(true);
@@ -194,7 +206,7 @@ export async function render(root, { params, go }) {
   function typeIt(step, { title, main, accepted, hint }) {
     stage.innerHTML = `<p class="q-title">${title}</p>${main}
       <input class="answer-input" id="ans" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="İngilizcesini yaz…" aria-label="Cevabın (İngilizce)">
-      <div class="between mt"><button class="btn ghost small" data-hint>${icon('bulb')} İpucu</button><button class="btn ghost small" data-skip>Bilmiyorum</button></div>`;
+      <div class="between mt">${step.proof ? '<span></span>' : `<button class="btn ghost small" data-hint>${icon('bulb')} İpucu</button>`}<button class="btn ghost small" data-skip>Bilmiyorum</button></div>`;
     const inp = stage.querySelector('#ans');
     setTimeout(() => inp.focus({ preventScroll: true }), 60);
     const btn = actionBar(root, 'Kontrol et', { disabled: true });
@@ -202,7 +214,7 @@ export async function render(root, { params, go }) {
     const maxHints = Math.max(1, hint.length - 1); // never type the whole word for the learner
     inp.addEventListener('input', () => { btn.disabled = !inp.value.trim(); });
     const hintBtn = stage.querySelector('[data-hint]');
-    hintBtn.onclick = () => {
+    if (hintBtn) hintBtn.onclick = () => {
       if (submitted) return;
       hints = Math.min(maxHints, hints + 1); inp.value = hint.slice(0, hints); inp.focus(); btn.disabled = false;
       if (hints >= maxHints) hintBtn.disabled = true;
@@ -273,7 +285,7 @@ export async function render(root, { params, go }) {
       }
       case 'spell':
         return typeIt(step, {
-          title: 'İngilizcesini yaz',
+          title: step.proof ? 'Bildiğini göster: İngilizcesini ipucusuz yaz' : 'İngilizcesini yaz',
           main: `<div class="q-card">${pic(w.e, w.id, 88)}<div class="grow"><div class="q-main tr">${esc(shortTr(w))}</div><div class="sub">${esc(posTr(w.pos))} · ${hw.length} harf</div></div></div>`,
           accepted: w.w.split(',').map((s) => s.trim()), hint: hw,
         });
@@ -337,13 +349,14 @@ export async function render(root, { params, go }) {
     const { reviewed, acc, streak } = p;
     if (!answered) { go('home'); return; }
     const learned = plan.newW.filter((w) => !known.has(w.id) && result.has(w.id)).length;
+    const proven = known.size;
     const mastered = [...result.keys()].filter((id) => (S().words[id]?.b || 0) >= MASTERED).length;
     sfx.done(); if (!early) confetti(acc >= 80 ? 110 : 50);
     const medal = acc === 100 ? ['gold', 'trophy'] : acc >= 80 ? ['turq', 'star'] : acc >= 50 ? ['', 'check'] : ['', 'sprout'];
     stage.innerHTML = `<div class="result">
       <div class="medal brand-surface motif ${medal[0]}" aria-hidden="true"><div class="core">${icon(medal[1])}</div></div>
       <h1>${early ? 'Ders kaydedildi' : acc === 100 ? 'Kusursuz!' : acc >= 80 ? 'Harika iş!' : 'Ders tamamlandı!'}</h1>
-      <p class="muted mt">${learned ? `${learned} yeni kelime öğrendin. ` : ''}${reviewed ? `${reviewed} kelime tekrar ettin.` : ''}${mastered ? ` ${mastered} kelime kalıcı hafızaya geçti.` : ''}</p>
+      <p class="muted mt">${learned ? `${learned} yeni kelimeye başladın. ` : ''}${proven ? `${proven} kelimeyi zaten bildiğini gösterdin. ` : ''}${reviewed ? `${reviewed} kelime tekrar ettin.` : ''}${mastered ? ` ${mastered} kelime kalıcı hafızaya geçti.` : ''}</p>
       <div class="kpis"><div class="kpi xp"><small>${icon('gem')}XP</small><b data-count="${xp}" data-pre="+">+${xp}</b></div><div class="kpi acc"><small>${icon('target')}Doğruluk</small><b data-count="${acc}" data-pre="%">%${acc}</b></div><div class="kpi str"><small>${icon('flame')}Seri</small><b>${streak.n}</b></div></div>
       ${streak.extended ? `<div class="extended"><span class="fl">${icon('flame')}</span><div><b>Serin ${streak.n} güne çıktı!</b><p>Yarın tekrar gel, serini büyütmeye devam et.</p></div></div>` : ''}
       ${bestCombo >= 5 ? `<p class="small muted mt">En uzun doğru serin: ${bestCombo}</p>` : ''}

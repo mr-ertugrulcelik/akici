@@ -1,9 +1,15 @@
-import { S, LEVELS, MASTERED, markKnown, today, dayNum } from '../store.js';
+import { S, LEVELS, MASTERED, today, dayNum, isDue } from '../store.js';
 import { allWords, W, CATS, posTr, levelCounts } from '../data.js';
-import { icon, esc, pic, toast, goBack, replaceRoute } from '../ui.js';
+import { icon, esc, pic, goBack, replaceRoute } from '../ui.js';
 
 const PAGE = 60;
-let memo = { f: 'all', q: '', cat: '' }; // remember filters between visits
+// Filters are remembered between visits: st = learning status, lv = level, cats = topic view, cat = chosen topic.
+let memo = { st: 'all', lv: '', cats: false, cat: '', q: '' };
+const STATUS = [['all', 'Tümü'], ['learning', 'Öğreniliyor'], ['mastered', 'Öğrenilen'], ['new', 'Yeni']];
+const whenLabel = (c) => {
+  const dd = dayNum(c.due) - dayNum(today());
+  return dd <= 0 ? 'Bugün' : dd === 1 ? 'Yarın' : `${dd} gün sonra`;
+};
 
 function status(w) {
   const c = S().words[w.id];
@@ -19,7 +25,8 @@ export function render(root, ctx) {
 }
 
 function browse(root, { go, query }) {
-  if (query.get('cat')) memo = { f: 'cat', q: '', cat: query.get('cat') };
+  if (query.get('cat')) memo = { ...memo, cats: true, cat: query.get('cat'), q: '' };
+  if (query.get('st')) memo = { ...memo, st: query.get('st'), cats: false, cat: '' };
   const words = allWords(), lc = levelCounts();
   const total = words.length, learned = Object.values(lc).reduce((a, b) => a + b.learned, 0);
   root.innerHTML = `
@@ -32,9 +39,10 @@ function browse(root, { go, query }) {
       </div>
     </div>
     <div class="search mt">${icon('search')}<input id="q" type="search" placeholder="İngilizce veya Türkçe ara…" value="${esc(memo.q)}" aria-label="Kelime ara" autocomplete="off"></div>
-    <div class="seg mt" role="tablist" aria-label="Filtre">
-      ${[['all', 'Tümü'], ['cat', 'Konular'], ...LEVELS.map((l) => [l, l]), ['learning', 'Öğreniliyor'], ['mastered', 'Öğrenilen'], ['new', 'Yeni']]
-        .map(([k, t]) => `<button data-f="${k}" class="${memo.f === k ? 'on' : ''}" role="tab" aria-selected="${memo.f === k}">${t}</button>`).join('')}
+    <div class="status-seg mt" role="tablist" aria-label="Öğrenme durumu"></div>
+    <div class="seg chips" aria-label="Seviye ve konu">
+      <button data-f="cat" class="${memo.cats ? 'on' : ''}">${icon('layers')} Konular</button>
+      ${LEVELS.map((l) => `<button data-lv="${l}" class="${memo.lv === l ? 'on' : ''}" aria-pressed="${memo.lv === l}">${l}</button>`).join('')}
     </div>
     <div id="res" class="mt"></div>`;
 
@@ -45,15 +53,19 @@ function browse(root, { go, query }) {
     const st = S(), qq = fold(memo.q.trim());
     const list = words.filter((w) => {
       const c = st.words[w.id];
-      if (memo.f === 'cat' && memo.cat && w.cat !== memo.cat) return false;
-      if (LEVELS.includes(memo.f) && w.lvl !== memo.f) return false;
-      if (memo.f === 'learning' && !(c && c.b < MASTERED)) return false;
-      if (memo.f === 'mastered' && !(c && c.b >= MASTERED)) return false;
-      if (memo.f === 'new' && c) return false;
+      if (memo.cats && memo.cat && w.cat !== memo.cat) return false;
+      if (memo.lv && w.lvl !== memo.lv) return false;
+      if (memo.st === 'learning' && !(c && c.b < MASTERED)) return false;
+      if (memo.st === 'mastered' && !(c && c.b >= MASTERED)) return false;
+      if (memo.st === 'new' && c) return false;
       if (qq) return fold(w.w).includes(qq) || fold(w.tr).includes(qq);
       return true;
     });
-    if (!qq) return list;
+    if (!qq) {
+      // Learning / learned words: the ones that need attention first (due date, then weakest box).
+      if (memo.st === 'learning' || memo.st === 'mastered') list.sort((a, b) => { const ca = st.words[a.id], cb = st.words[b.id]; return ca.due.localeCompare(cb.due) || ca.b - cb.b; });
+      return list;
+    }
     // Relevance: exact headword/meaning first, then prefix matches, then the rest.
     const score = (w) => {
       const en = fold(w.w).split(/,\s*/), tr = fold(w.tr).split(/[,;]\s*/);
@@ -66,7 +78,11 @@ function browse(root, { go, query }) {
   }
   function row(w) {
     const s = status(w);
-    return `<button class="wrow" data-id="${w.id}" aria-label="${esc(w.w)} — ${esc(w.tr)} (${s.label})">${pic(w.e, w.id, 46)}<div class="grow"><div class="row"><b lang="en">${esc(w.w)}</b><span class="badge ${w.lvl}">${w.lvl}</span></div><div class="tr">${esc(w.tr)}</div></div>${s.b >= 0 ? dots(s.b) : '<span class="state">Yeni</span>'}</button>`;
+    const c = S().words[w.id];
+    let side = '<span class="state">Yeni</span>', extra = '';
+    if (c && c.b >= MASTERED) { side = `<span class="side">${dots(5)}<span class="when ok">Öğrenildi</span></span>`; extra = `, sonraki tekrar ${whenLabel(c)}`; }
+    else if (c) { const due = isDue(c); side = `<span class="side">${dots(c.b)}<span class="when ${due ? 'due' : ''}">${whenLabel(c)}</span></span>`; extra = `, ${c.b}/5, tekrar ${whenLabel(c)}`; }
+    return `<button class="wrow" data-id="${w.id}" aria-label="${esc(w.w)} — ${esc(w.tr)} (${s.label}${extra})">${pic(w.e, w.id, 46)}<div class="grow"><div class="row"><b lang="en">${esc(w.w)}</b><span class="badge ${w.lvl}">${w.lvl}</span></div><div class="tr">${esc(w.tr)}</div></div>${side}</button>`;
   }
   function more() {
     const next = list.slice(shown, shown + PAGE);
@@ -74,19 +90,39 @@ function browse(root, { go, query }) {
     res.querySelector('.rows').insertAdjacentHTML('beforeend', next.map(row).join(''));
     if (shown >= list.length && io) io.disconnect();
   }
+  function drawStatus() {
+    const st = S(), cnt = { all: words.length, learning: 0, mastered: 0, new: 0 };
+    for (const w of words) { if (memo.lv && w.lvl !== memo.lv) continue; const c = st.words[w.id]; cnt[!c ? 'new' : c.b >= MASTERED ? 'mastered' : 'learning']++; }
+    if (memo.lv) cnt.all = cnt.learning + cnt.mastered + cnt.new;
+    root.querySelector('.status-seg').innerHTML = STATUS.map(([k, t]) =>
+      `<button data-st="${k}" class="${memo.st === k ? 'on' : ''}" role="tab" aria-selected="${memo.st === k}"><span>${t}</span><b class="num">${cnt[k]}</b></button>`).join('');
+    root.querySelectorAll('[data-lv]').forEach((b) => { b.classList.toggle('on', b.dataset.lv === memo.lv); b.setAttribute('aria-pressed', b.dataset.lv === memo.lv); });
+    root.querySelector('[data-f="cat"]').classList.toggle('on', memo.cats);
+  }
   function draw() {
     io && io.disconnect();
-    if (memo.f === 'cat' && !memo.cat && !memo.q.trim()) {
+    drawStatus();
+    if (memo.cats && !memo.cat && !memo.q.trim()) {
       const counts = {}; for (const w of words) counts[w.cat] = (counts[w.cat] || 0) + 1;
       res.innerHTML = `<div class="cats">${Object.entries(CATS).filter(([k]) => counts[k]).map(([k, [name, e]], i) => `<button class="cat" data-cat="${k}">${pic(e, i, 44)}<span class="grow"><b>${name}</b><span class="n">${counts[k]} kelime</span></span></button>`).join('')}</div>`;
       return;
     }
     list = filtered(); shown = 0;
-    const head = memo.f === 'cat' && memo.cat
+    let summary = '';
+    if (memo.st === 'learning' && !memo.q.trim() && !memo.cat) {
+      const st = S(), dueN = list.filter((w) => isDue(st.words[w.id])).length;
+      summary = list.length ? `<div class="card learn-sum"><div class="grow"><b>${list.length} kelime öğreniliyor</b><p>${dueN ? `${dueN} tanesinin tekrar zamanı geldi.` : 'Bugün tekrar bekleyen kelime yok.'} Bir kelime 5 aralıklı tekrarı doğru bilince “öğrenildi” sayılır.</p></div>${dueN ? `<button class="btn small" data-review>${icon('repeat')} Tekrar et</button>` : ''}</div>` : '';
+    }
+    if (memo.st === 'mastered' && !memo.q.trim() && !memo.cat && list.length) summary = `<div class="card learn-sum"><div class="grow"><b>${list.length} kelime öğrenildi</b><p>Unutmaman için bu kelimeler de aralıklarla tekrar sorulur.</p></div></div>`;
+    const head = memo.cats && memo.cat
       ? `<div class="between" style="margin-bottom:6px"><button class="btn ghost small" data-uncat style="padding-left:6px">${icon('back')} Konular</button><button class="btn small" data-learncat>${icon('plus')} Bu konudan öğren</button></div><div class="cat-head">${pic(CATS[memo.cat][1], Object.keys(CATS).indexOf(memo.cat), 56)}<div><h2>${CATS[memo.cat][0]}</h2><p>${list.length} kelime</p></div></div>`
       : '';
-    res.innerHTML = head + (list.length ? `${head ? '' : `<p class="res-head"><span>${list.length} kelime</span></p>`}<div class="rows"></div><div class="sentinel" style="height:1px"></div>`
-      : `<div class="empty"><div class="e">${icon('search')}</div><h3>Sonuç bulunamadı</h3><p>Farklı bir kelime veya filtre dene.</p></div>`);
+    const emptyMsg = memo.q.trim() ? ['search', 'Sonuç bulunamadı', 'Farklı bir kelime veya filtre dene.']
+      : memo.st === 'learning' ? ['sprout', 'Şu an öğrenilen kelime yok', 'Bir derse başladığında kelimeler burada görünür ve ilerlemeleri otomatik takip edilir.']
+      : memo.st === 'mastered' ? ['trophy', 'Henüz öğrenilen kelime yok', 'Bir kelime, aralıklı tekrarlarda 5 kez doğru bilinince buraya geçer.']
+      : ['search', 'Kelime yok', 'Farklı bir filtre dene.'];
+    res.innerHTML = summary + head + (list.length ? `${head || summary ? '' : `<p class="res-head"><span>${list.length} kelime</span></p>`}<div class="rows"></div><div class="sentinel" style="height:1px"></div>`
+      : `<div class="empty"><div class="e">${icon(emptyMsg[0])}</div><h3>${emptyMsg[1]}</h3><p>${emptyMsg[2]}</p>${memo.st === 'learning' && !memo.q.trim() ? '<button class="btn mt" data-startnew>Yeni kelimeler öğren</button>' : ''}</div>`);
     if (!list.length) return;
     more();
     io = new IntersectionObserver((en) => { if (en[0].isIntersecting) more(); }, { rootMargin: '600px' });
@@ -96,10 +132,13 @@ function browse(root, { go, query }) {
   let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { memo.q = q.value; draw(); }, 120); });
   root.addEventListener('click', (e) => {
-    const f = e.target.closest('[data-f]');
-    if (f) { memo.f = f.dataset.f; memo.cat = ''; root.querySelectorAll('[data-f]').forEach((b) => { b.classList.toggle('on', b === f); b.setAttribute('aria-selected', b === f); }); draw(); return; }
-    const lv = e.target.closest('[data-lvl]');
-    if (lv) { memo.f = lv.dataset.lvl; memo.cat = ''; root.querySelectorAll('[data-f]').forEach((b) => { b.classList.toggle('on', b.dataset.f === memo.f); b.setAttribute('aria-selected', b.dataset.f === memo.f); }); draw(); return; }
+    const stb = e.target.closest('[data-st]');
+    if (stb) { memo.st = stb.dataset.st; memo.cats = false; memo.cat = ''; draw(); return; }
+    if (e.target.closest('[data-f="cat"]')) { memo.cats = !memo.cats; memo.cat = ''; if (memo.cats) memo.st = 'all'; draw(); return; }
+    const lv = e.target.closest('[data-lv],[data-lvl]');
+    if (lv) { const l = lv.dataset.lv || lv.dataset.lvl; memo.lv = memo.lv === l ? '' : l; memo.cats = false; memo.cat = ''; draw(); return; }
+    if (e.target.closest('[data-review]')) { go('review/all'); return; }
+    if (e.target.closest('[data-startnew]')) { go('learn/new'); return; }
     const c = e.target.closest('[data-cat]'); if (c) { memo.cat = c.dataset.cat; draw(); return; }
     if (e.target.closest('[data-uncat]')) { memo.cat = ''; draw(); return; }
     if (e.target.closest('[data-learncat]')) { go('learn/cat/' + memo.cat); return; }
@@ -142,15 +181,14 @@ function detail(root, { params, go }) {
     </article>
     <div class="card mt">
       <div class="entry-status"><span class="st-ico ico ${stIco[0]}">${icon(stIco[1])}</span><div class="grow"><b>${s.label}</b><div class="small muted">${when || 'Bu kelimeyi henüz çalışmadın'}</div></div>${c ? dots(c.b) : ''}</div>
+      ${c ? `<div class="entry-stats"><span><b class="num">${c.s}</b> deneme</span><span><b class="num">${c.r}</b> doğru</span><span><b class="num">${c.w}</b> yanlış</span><span><b class="num">${Math.min(c.b, 5)}/5</b> seviye</span></div>` : ''}
       <div class="stack mt">
         <button class="btn" data-learn>${c ? icon('repeat') + ' Şimdi pratik yap' : icon('plus') + ' Bu kelimeyi öğren'}</button>
-        ${!c || c.b < MASTERED ? '<button class="btn ghost" data-known>Bu kelimeyi zaten biliyorum</button>' : ''}
       </div>
     </div>`;
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-back]')) { goBack('words'); return; }
     const n = e.target.closest('[data-nav]'); if (n) { if (n.dataset.nav) replaceRoute('word/' + n.dataset.nav); return; }
     if (e.target.closest('[data-learn]')) go('learn/word/' + w.id);
-    if (e.target.closest('[data-known]')) { markKnown(w.id); toast('Öğrenilen kelimelere eklendi'); replaceRoute('word/' + w.id + '?k=' + Date.now()); }
   });
 }

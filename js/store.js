@@ -103,6 +103,15 @@ export function markKnown(id) {
   state.words[id] = { b: MASTERED + 1, due: addDays(today(), INTERVALS[MASTERED + 1]), s: 1, r: 1, w: 0, l: today(), k: 0 };
   save();
 }
+/** The learner said "I know this" and then typed it correctly without hints. Skip the first boxes; the session's
+ *  grade(id, true) then moves it to box 3 (next review in 4 days). It still has to survive spaced reviews to count as
+ *  learned, so the statistics are always earned, never self-reported. */
+export function proveKnown(id) {
+  const c = (state.words[id] ||= { b: 0, due: today(), s: 0, r: 0, w: 0, l: today() });
+  if (c.s === 0 && c.l === today() && state.days[today()]?.nw > 0) state.days[today()].nw--; // give the new-word slot back
+  c.b = Math.max(c.b, 2);
+  save();
+}
 /** Grade a review. ok=true moves up one box, false drops to box 1 and is due today. */
 export function grade(id, ok) {
   const c = (state.words[id] ||= { b: 0, due: today(), s: 0, r: 0, w: 0, l: today() });
