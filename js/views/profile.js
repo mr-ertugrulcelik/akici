@@ -5,8 +5,14 @@ import { Audio } from '../audio.js';
 import { icon, esc, sfx, toast, modal, logo, replaceRoute } from '../ui.js';
 import { enableNotifications, downloadIcs, syncReminderState, initReminders } from '../notify.js';
 import { applyTheme } from '../app.js';
+import { canInstall, install, isIOS, isStandalone } from '../install.js';
 
 const DAYS = ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'];
+function notifHint() {
+  if (!('Notification' in window)) return isIOS() && !isStandalone() ? 'iPhone\'da önce Akıcı\'yı ana ekrana eklemelisin' : 'Bu tarayıcıda desteklenmiyor — takvimi kullan';
+  if (Notification.permission === 'denied') return 'Tarayıcı ayarlarından izin vermelisin';
+  return isStandalone() ? 'Her gün seçtiğin saatte' : 'En güvenilir hâli: uygulama ana ekrandayken';
+}
 const ago = (d) => { const n = dayNum(today()) - dayNum(d); return n <= 0 ? 'bugün' : n === 1 ? 'dün' : `${n} gün önce`; };
 function backupLine() {
   const b = backupInfo();
@@ -50,6 +56,7 @@ export async function render(root, { go }) {
 
     <h3 class="section-title" id="settings">Öğrenme</h3>
     <div class="card settings-group">
+      <div class="setting"><span class="lead">${si('user', 'ink')}<label class="lbl" for="pname">Adın</label></span><input type="text" id="pname" class="text-in" maxlength="24" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" placeholder="İsteğe bağlı" value="${esc(p.name || '')}" data-k="profile.name"></div>
       <div class="setting"><span class="lead">${si('chart', 'cobalt')}<span><span class="lbl">Seviye</span><span class="hint" style="display:block">Yeni kelimeler bu seviyeden başlar</span></span></span>
         <select data-k="profile.level" aria-label="Seviye">${LEVELS.map((l) => `<option ${p.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="setting"><span class="lead">${si('target', 'pom')}<span class="lbl">Günlük XP hedefi</span></span>
@@ -73,7 +80,8 @@ export async function render(root, { go }) {
     <h3 class="section-title">Hatırlatıcı</h3>
     <div class="card settings-group">
       <div class="setting"><span class="lead">${si('clock', 'pom')}<span class="lbl">Hatırlatma saati</span></span><input type="time" value="${esc(p.reminder)}" data-k="profile.reminder" aria-label="Hatırlatma saati"></div>
-      <div class="setting"><span class="lead">${si('bell', 'pom')}<span><span class="lbl">Bildirimler</span><span class="hint" style="display:block">${'Notification' in window ? (Notification.permission === 'denied' ? 'Tarayıcı ayarlarından izin vermelisin' : 'Günlük kelime hatırlatması') : 'Bu cihazda desteklenmiyor'}</span></span></span><label class="switch"><input type="checkbox" aria-label="Bildirimler" data-notify ${s.notify ? 'checked' : ''} ${'Notification' in window ? '' : 'disabled'}><span></span></label></div>
+      <div class="setting"><span class="lead">${si('bell', 'pom')}<span><span class="lbl">Bildirimler</span><span class="hint" style="display:block">${notifHint()}</span></span></span><label class="switch"><input type="checkbox" aria-label="Bildirimler" data-notify ${s.notify ? 'checked' : ''} ${'Notification' in window ? '' : 'disabled'}><span></span></label></div>
+      ${canInstall() ? `<button class="setting link" data-install><span class="lead">${si('phone', 'cobalt')}<span><span class="lbl">Ana ekrana ekle</span><span class="hint" style="display:block">Bildirimler ve kalıcı kayıt için önerilir</span></span></span>${icon('chev', 'chev')}</button>` : ''}
       <button class="setting link" data-ics><span class="lead">${si('calendar', 'ice')}<span>Takvime günlük hatırlatma ekle</span></span>${icon('chev', 'chev')}</button>
     </div>
     <p class="group-note">iPhone'da en güvenilir yöntem: takvime ekle veya Akıcı'yı Ana Ekrana ekleyip bildirimlere izin ver.</p>
@@ -115,12 +123,14 @@ export async function render(root, { go }) {
     if (k === 'settings.accent') { Audio.setAccent(v); Audio.speak('Hello! Nice to meet you.'); }
     if (k === 'settings.voice') { Audio.setVoice(v); Audio.speak('Hello! Nice to meet you.'); }
     if (k === 'settings.rate') Audio.setRate(v);
+    if (k === 'profile.name') { const v2 = String(v).trim().slice(0, 24); st.profile.name = v2; save(); root.querySelector('.profile-card h2, .avatar + .grow h2')?.replaceChildren(v2 || 'Öğrenci'); }
     if (k === 'profile.reminder') { syncReminderState(); initReminders(); toast('Hatırlatma saati kaydedildi'); }
   });
   root.addEventListener('input', (e) => { if (e.target.dataset.k === 'settings.rate') root.querySelector('#rateLbl').textContent = '%' + Math.round(e.target.value * 100); });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if ('test' in b.dataset) Audio.speak('Practice makes perfect. Keep going!', { el: b });
+    if ('install' in b.dataset) install();
     if ('ics' in b.dataset) { downloadIcs(); toast('Takvim dosyası indirildi — açıp takvimine ekle'); }
     if ('export' in b.dataset) {
       exportBackup().then((r) => {

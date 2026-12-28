@@ -4,13 +4,13 @@
 // file). Any change to JS/CSS/HTML/data => new hash => new sw.js bytes => browsers install the new version.
 // Run build_data.py before every deploy. Never edit the block between the markers by hand.
 // <generated>
-const VERSION = 'akici-38de2d0132';
+const VERSION = 'akici-0bf526d3a3';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',
   'fonts/fonts.css', 'fonts/fraunces-latin-ext.woff2', 'fonts/fraunces-latin.woff2', 'fonts/jakarta-latin-ext.woff2', 'fonts/jakarta-latin.woff2',
-  'js/app.js', 'js/audio.js', 'js/backup.js', 'js/check.js', 'js/data.js', 'js/notify.js', 'js/store.js',
-  'js/ui.js',
+  'js/app.js', 'js/audio.js', 'js/backup.js', 'js/check.js', 'js/data.js', 'js/install.js', 'js/notify.js',
+  'js/store.js', 'js/ui.js',
   'js/views/grammar.js', 'js/views/home.js', 'js/views/onboarding.js', 'js/views/profile.js', 'js/views/session.js', 'js/views/words.js',
   'data/grammar.json', 'data/words.json',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon.svg',

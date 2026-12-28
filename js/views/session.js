@@ -360,6 +360,7 @@ export async function render(root, { params, go }) {
       <p class="muted mt">${learned ? `${learned} yeni kelimeye başladın. ` : ''}${proven ? `${proven} kelimeyi zaten bildiğini gösterdin. ` : ''}${reviewed ? `${reviewed} kelime tekrar ettin.` : ''}${mastered ? ` ${mastered} kelime kalıcı hafızaya geçti.` : ''}</p>
       <div class="kpis"><div class="kpi xp"><small>${icon('gem')}XP</small><b data-count="${xp}" data-pre="+">+${xp}</b></div><div class="kpi acc"><small>${icon('target')}Doğruluk</small><b data-count="${acc}" data-pre="%">%${acc}</b></div><div class="kpi str"><small>${icon('flame')}Seri</small><b>${streak.n}</b></div></div>
       ${streak.extended ? `<div class="extended"><span class="fl">${icon('flame')}</span><div><b>Serin ${streak.n} güne çıktı!</b><p>Yarın tekrar gel, serini büyütmeye devam et.</p></div></div>` : ''}
+      ${!S().profile.setupDone ? '<p class="small muted mt">Şimdi seviyeni ve günlük hedefini seçelim — 1 dakika sürer.</p>' : ''}
       ${bestCombo >= 5 ? `<p class="small muted mt">En uzun doğru serin: ${bestCombo}</p>` : ''}
     </div>`;
     countUp(stage);
@@ -368,8 +369,10 @@ export async function render(root, { params, go }) {
     b.innerHTML = `<div class="in two"><button class="btn secondary" data-more>Bir ders daha</button><button class="btn" data-home>Devam</button></div>`;
     root.appendChild(b);
     // Leaving a finished lesson replaces its history entry, so the back button doesn't start it again.
-    b.querySelector('[data-home]').onclick = () => replaceRoute('home');
-    b.querySelector('[data-more]').onclick = () => replaceRoute(dueWords(1).length ? 'review/all?' + Date.now() : 'learn/new?' + Date.now());
+    const needSetup = !S().profile.setupDone; // first lesson of a new learner: personalise right after it
+    if (needSetup) { b.querySelector('[data-home]').textContent = 'Planını oluştur'; b.querySelector('[data-more]').remove(); b.querySelector('.in').classList.remove('two'); }
+    b.querySelector('[data-home]').onclick = () => replaceRoute(needSetup ? 'setup' : 'home');
+    b.querySelector('[data-more]') && (b.querySelector('[data-more]').onclick = () => replaceRoute(dueWords(1).length ? 'review/all?' + Date.now() : 'learn/new?' + Date.now()));
   }
 
   loop();

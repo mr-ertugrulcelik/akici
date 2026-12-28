@@ -4,9 +4,11 @@ import { loadWords } from './data.js';
 import { Audio } from './audio.js';
 import { icon, sfx, toast } from './ui.js';
 import { initReminders } from './notify.js';
+import './install.js'; // must listen for beforeinstallprompt from the start
 
 const routes = {
   onboarding: () => import('./views/onboarding.js'),
+  setup: () => import('./views/onboarding.js'),
   home: () => import('./views/home.js'),
   learn: () => import('./views/session.js'),
   review: () => import('./views/session.js'),

@@ -18,13 +18,13 @@ export function addDays(s, n) { const d = new Date(dayNum(s) * 864e5); d.setUTCD
 function fresh() {
   return {
     v: 1,
-    profile: { name: '', level: 'A1', goalXp: 50, newPerDay: 10, reminder: '20:00', onboarded: false, created: today() },
+    profile: { name: '', level: 'A1', goalXp: 50, newPerDay: 10, reminder: '20:00', onboarded: false, setupDone: false, created: today() },
     settings: { theme: 'auto', sfx: true, autoplay: true, rate: 0.9, accent: 'en-GB', voice: '', notify: false, showTr: true },
     words: {},   // id -> { b: box, due: 'YYYY-MM-DD', s: seen, r: right, w: wrong, l: last 'YYYY-MM-DD', k: known-skip }
     grammar: {}, // unitId -> { best, done, n, l, read }
     days: {},    // 'YYYY-MM-DD' -> { xp, nw, rv, gx, ms }
     xp: 0,
-    backup: { last: '', snooze: '', asked: '' }, // last manual export, backup-nudge snooze, last storage.persist() request
+    backup: { last: '', snooze: '', asked: '', isnooze: '' }, // + isnooze: install-nudge snooze // last manual export, backup-nudge snooze, last storage.persist() request
     streak: { n: 0, last: '', best: 0, freeze: 1 },
     seenWotd: '',
   };
@@ -50,7 +50,10 @@ export function load() {
   }
   state = Object.assign(fresh(), data || {});
   const f = fresh();
+  // Profiles from before the 2-part onboarding had chosen level/goal/reminder up front: treat setup as done.
+  const hadSetup = data?.profile?.onboarded && data.profile.setupDone === undefined;
   state.profile = { ...f.profile, ...state.profile };
+  if (hadSetup) state.profile.setupDone = true;
   state.settings = { ...f.settings, ...state.settings };
   state.streak = { ...f.streak, ...state.streak };
   state.backup = { ...f.backup, ...state.backup };

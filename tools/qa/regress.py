@@ -43,10 +43,49 @@ with sync_playwright() as pw:
     for tag in ['og:title', 'og:description', 'og:image', 'twitter:card', 'rel="canonical"']:
         check(f'meta {tag}', tag in html)
 
-    # --- onboarding finished -> back must not reopen onboarding
+    # --- first run: welcome -> first lesson -> setup -> home, history stays clean
     c, p = ctx()
-    p.goto(BASE); p.wait_for_selector('.onb')
-    p.evaluate("""()=>{const s=JSON.parse(localStorage.getItem('akici:v1')||'null')}""")
+    p.goto(BASE); p.wait_for_selector('.onb.welcome')
+    check('welcome shows a real word card', p.locator('.demo-card').count() == 1)
+    p.click('[data-start]'); p.wait_for_selector('.session-top', timeout=15000)
+    check('"Hemen başla" opens the first lesson', hsh(p).startswith('#/learn/new'), hsh(p))
+    for _ in range(80):  # same driver as smoke.py: continue / first option / type / build
+        p.wait_for_timeout(250)
+        if p.locator('.result').count(): break
+        if p.locator('.footer-bar [data-next]').count(): p.locator('.footer-bar [data-next]').first.click(); continue
+        if p.locator('.footer-bar [data-c]').count(): p.locator('.footer-bar [data-c]').first.click(); continue
+        if p.locator('.opt:not([disabled])').count(): p.locator('.opt:not([disabled])').first.click(); continue
+        if p.locator('#ans:not([disabled])').count(): p.fill('#ans', 'test'); p.locator('.footer-bar [data-act]').click(); continue
+        chips = p.locator('.bank .chip:not(.used)')
+        if chips.count():
+            while chips.count(): chips.first.click()
+            p.locator('.footer-bar [data-act]').click(); continue
+    check('first lesson reaches results', p.locator('.result').count() == 1)
+    check('results lead to setup', 'Planını oluştur' in p.locator('.footer-bar').inner_text())
+    p.click('[data-home]'); p.wait_for_selector('.dots-step')
+    check('setup has 3 steps and a skip', p.locator('.dots-step i').count() == 3 and p.locator('[data-skip]').count() == 1)
+    p.click('[data-level="B1"]'); p.click('[data-next]'); p.click('[data-goal="100"]'); p.click('[data-next]'); p.wait_for_selector('#rt')
+    p.click('[data-finish]'); p.wait_for_selector('.hero')
+    stj = json.loads(p.evaluate("localStorage.getItem('akici:v1')"))['profile']
+    check('setup saved level/goal', stj['level'] == 'B1' and stj['goalXp'] == 100 and stj['setupDone'] is True, str(stj)[:80])
+    check('no setup card after setup', p.locator('.setup-card').count() == 0)
+    p.go_back(); p.wait_for_timeout(900)
+    check('back from home after first run does not reopen welcome/setup/lesson', p.locator('.onb, .session-top').count() == 0, hsh(p) or p.url)
+    errs = p.errs; c.close()
+    check('no console errors (first run)', not errs, '; '.join(errs)[:200])
+
+    # --- skip setup from home card
+    c, p = ctx(seed(3).replace("setupDone:true", "setupDone:false"))
+    p.goto(BASE + '#/home'); p.wait_for_selector('.hero')
+    check('setup card shown until setup is done', p.locator('.setup-card').count() == 1)
+    p.click('.setup-card'); p.wait_for_selector('[data-skip]'); p.click('[data-skip]'); p.wait_for_selector('.hero')
+    check('skipping setup hides the card', p.locator('.setup-card').count() == 0)
+    c.close()
+
+    # --- old profiles (no setupDone field) are treated as set up
+    c, p = ctx(seed(3).replace(",setupDone:true", ""))
+    p.goto(BASE + '#/home'); p.wait_for_selector('.hero')
+    check('existing users never see the setup card', p.locator('.setup-card').count() == 0)
     c.close()
     c, p = ctx(seed())
     p.goto(BASE + '#/onboarding'); p.wait_for_timeout(900)

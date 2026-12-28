@@ -1,5 +1,6 @@
 import { S, day, goalPct, wordStats, today, addDays, dayNum, save } from '../store.js';
 import { exportBackup } from '../backup.js';
+import { canInstall, install } from '../install.js';
 import { wordOfDay, dueWords, newLeftToday, nextNewWords, posTr, loadGrammar } from '../data.js';
 import { icon, esc, pic, ring, toast } from '../ui.js';
 
@@ -11,6 +12,13 @@ const dateLine = (d = new Date()) => `${DAYS_LONG[d.getDay()]}, ${d.getDate()} $
 const since = (d) => (d ? dayNum(today()) - dayNum(d) : Infinity);
 /** Remind to export a backup file once there is real progress, at most every 14 days, until one is ≤ 30 days old. */
 function needsBackup(st, ws) { return ws.total >= 30 && since(st.backup.last) >= 30 && since(st.backup.snooze) >= 14; }
+function needsInstall(st, ws) { return canInstall() && ws.total >= 5 && since(st.backup.isnooze) >= 14; }
+/** At most one nudge card. Installing comes first: it also protects the data (iOS) and enables reminders. */
+function nudge(st, ws) {
+  if (needsInstall(st, ws)) return `<div class="card nudge mt" id="inNudge"><span class="ico c-cobalt">${icon('phone')}</span><div class="grow"><b>Akıcı'yı ana ekrana ekle</b><p>Uygulama gibi tam ekran açılır, günlük hatırlatma alırsın ve ilerlemen tarayıcı temizliğinde silinmez.</p><div class="row nudge-act"><button class="btn small" data-install>Ana ekrana ekle</button><button class="btn ghost small" data-isnooze>Sonra</button></div></div></div>`;
+  if (needsBackup(st, ws)) return `<div class="card nudge mt" id="bkNudge"><span class="ico c-turq">${icon('download')}</span><div class="grow"><b>İlerlemeni yedekle</b><p>${ws.total} kelimelik ilerlemen yalnızca bu cihazda duruyor. Bir yedek dosyası al; telefon değişse veya tarayıcı verileri silinse de kaybolmasın.</p><div class="row nudge-act"><button class="btn small" data-backup>Yedek al</button><button class="btn ghost small" data-snooze>Sonra</button></div></div></div>`;
+  return '';
+}
 
 function greeting() {
   const h = new Date().getHours();
@@ -52,6 +60,7 @@ export async function render(root, ctx) {
     <h1 class="greet">${esc(greeting())}${firstName ? ', <span class="nm">' + esc(firstName) + '</span>' : ''}</h1><div class="sub">${esc(sub)}</div>
   </header>
   ${notice}
+  ${p.setupDone ? '' : `<button class="card nudge setup-card" data-go="setup"><span class="ico c-gold">${icon('target')}</span><div class="grow"><b>Akıcı'yı sana göre ayarla</b><p>Seviyeni, günlük hedefini ve hatırlatma saatini seç. 1 dakika sürer.</p></div>${icon('chev', 'chev')}</button>`}
 
   <section class="hero brand-surface motif fade-l">
     <div class="hero-row">
@@ -99,8 +108,7 @@ export async function render(root, ctx) {
     <div id="gcard" class="tile skeleton" aria-hidden="true"></div>
   </div>
 
-  ${needsBackup(st, ws) ? `<div class="card nudge mt" id="bkNudge"><span class="ico c-turq">${icon('download')}</span><div class="grow"><b>İlerlemeni yedekle</b><p>${ws.total} kelimelik ilerlemen yalnızca bu cihazda duruyor. Bir yedek dosyası al; telefon değişse veya tarayıcı verileri silinse de kaybolmasın.</p><div class="row nudge-act"><button class="btn small" data-backup>Yedek al</button><button class="btn ghost small" data-snooze>Sonra</button></div></div></div>` : ''}
-
+  <div id="nudgeSlot">${nudge(st, ws)}</div>
   <h3 class="section-title">İlerlemen</h3>
   <div class="stats-grid">
     <a class="stat link" href="#/words?st=mastered"><b>${ws.mastered}</b><span>Öğrenilen</span></a>
@@ -115,6 +123,8 @@ export async function render(root, ctx) {
       return;
     }
     if (e.target.closest('[data-snooze]')) { st.backup.snooze = today(); save(); root.querySelector('#bkNudge')?.remove(); return; }
+    if (e.target.closest('[data-isnooze]')) { st.backup.isnooze = today(); save(); root.querySelector('#inNudge')?.remove(); return; }
+    if (e.target.closest('[data-install]')) { install().then((r) => { if (r === 'accepted' || r === 'help') { st.backup.isnooze = today(); save(); root.querySelector('#inNudge')?.remove(); } }); return; }
     const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
   });
 
@@ -123,6 +133,9 @@ export async function render(root, ctx) {
   // Installed PWAs can stay open across midnight: refresh "today" when the app comes back.
   const onVis = () => { if (document.visibilityState === 'visible' && today() !== renderedFor && location.hash.startsWith('#/home')) go('home'); };
   document.addEventListener('visibilitychange', onVis);
+  // The install prompt can become available after the first paint (Chrome decides asynchronously).
+  const onInstallable = () => { const slot = root.querySelector('#nudgeSlot'); if (slot && !slot.children.length) slot.innerHTML = nudge(st, ws); };
+  addEventListener('akici:installable', onInstallable);
 
   // Grammar "continue" card (loads grammar lazily without blocking home).
   loadGrammar().then((units) => {
@@ -132,5 +145,5 @@ export async function render(root, ctx) {
     const done = units.filter((u) => st.grammar[u.id]?.done).length;
     el.outerHTML = `<button class="tile" data-go="unit/${next.id}"><span class="ico c-pom">${icon('book')}</span><div class="grow"><h3>Gramer · Ünite ${next.id}</h3><p>${esc(next.trTitle)}</p><div class="progress thin bar"><i style="width:${(done / units.length) * 100}%"></i></div></div>${icon('chev', 'chev')}</button>`;
   }).catch(() => root.querySelector('#gcard')?.remove());
-  return () => document.removeEventListener('visibilitychange', onVis);
+  return () => { document.removeEventListener('visibilitychange', onVis); removeEventListener('akici:installable', onInstallable); };
 }
