@@ -70,6 +70,11 @@ async function route() {
   }
 }
 
+// State changed in another tab: re-render the current screen, except mid-lesson/practice (that tab's answers are
+// saved on top of the fresh state when the lesson ends).
+const NO_RERENDER = new Set(['learn', 'review', 'practice', 'onboarding', 'setup']);
+addEventListener('akici:external-change', () => { applyTheme(); if (!NO_RERENDER.has(parse().name)) route(); });
+
 export function applyTheme() {
   const t = store.S().settings.theme;
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);

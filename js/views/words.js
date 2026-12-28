@@ -26,7 +26,7 @@ export function render(root, ctx) {
 
 function browse(root, { go, query }) {
   if (query.get('cat')) memo = { ...memo, cats: true, cat: query.get('cat'), q: '' };
-  if (query.get('st')) memo = { ...memo, st: query.get('st'), cats: false, cat: '' };
+  if (query.get('st')) memo = { ...memo, st: STATUS.some(([k]) => k === query.get('st')) ? query.get('st') : 'all', cats: false, cat: '' };
   const words = allWords(), lc = levelCounts();
   const total = words.length, learned = Object.values(lc).reduce((a, b) => a + b.learned, 0);
   root.innerHTML = `
@@ -150,7 +150,12 @@ function browse(root, { go, query }) {
 
 function detail(root, { params, go }) {
   const w = W(params[0]);
-  if (!w) { root.innerHTML = `<div class="empty"><div class="e">${icon('search')}</div><h3>Kelime bulunamadı</h3></div>`; return; }
+  if (!w) {
+    root.innerHTML = `<div class="navbar"><button class="icon-btn plain" data-back aria-label="Geri">${icon('back')}</button><span class="title">Kelime</span><span style="width:44px"></span></div>
+      <div class="empty"><div class="e">${icon('search')}</div><h3>Kelime bulunamadı</h3><p>Bağlantı eski veya hatalı olabilir.</p><button class="btn mt" data-back>Kelimelere dön</button></div>`;
+    root.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) goBack('words'); });
+    return;
+  }
   const c = S().words[w.id], s = status(w);
   const words = allWords(), idx = words.indexOf(w);
   const prev = words[idx - 1], next = words[idx + 1];

@@ -31,6 +31,7 @@ function fresh() {
 }
 
 let state, recovered = null;
+let lastJson = null; // what is in storage now, as far as this tab knows: identical writes are skipped
 const valid = (d) => !!d && typeof d === 'object' && d.v === 1 && typeof d.profile === 'object' && typeof d.words === 'object';
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
@@ -39,6 +40,7 @@ function readBackup() { try { const b = JSON.parse(lsGet(KEY_BAK)); return b && 
 export function load() {
   recovered = null;
   const raw = lsGet(KEY);
+  lastJson = raw;
   let data = null;
   if (raw) { try { data = JSON.parse(raw); } catch { data = undefined; } }
   if (raw && !valid(data)) {
@@ -82,11 +84,24 @@ export async function requestPersist() {
 }
 let saveTimer;
 export function save(now = false) {
-  clearTimeout(saveTimer);
-  const w = () => { if (!lsSet(KEY, JSON.stringify(state))) console.warn('save failed'); };
+  clearTimeout(saveTimer); saveTimer = null;
+  const w = () => {
+    saveTimer = null;
+    const json = JSON.stringify(state);
+    if (json === lastJson) return; // nothing changed: don't wake other tabs for nothing
+    if (lsSet(KEY, json)) lastJson = json; else console.warn('save failed');
+  };
   if (now) w(); else saveTimer = setTimeout(w, 150);
 }
 addEventListener('pagehide', () => save(true));
+// Another tab saved: adopt its state (last writer wins otherwise, and one tab would silently undo the other).
+addEventListener('storage', (e) => {
+  if (e.key !== KEY || !e.newValue || !state || e.newValue === lastJson) return;
+  // A change made here and not yet written is newer than the other tab's: write it now (that tab adopts it).
+  if (saveTimer) { save(true); return; }
+  load();
+  dispatchEvent(new Event('akici:external-change'));
+});
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(true); });
 
 export const S = () => state;
@@ -187,9 +202,9 @@ export function exportData() { state.backup.last = today(); save(true); return J
 export function importData(json) {
   const d = JSON.parse(json);
   if (!d || d.v !== 1 || typeof d.profile !== 'object' || typeof d.words !== 'object') throw new Error('bad');
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = null;
   if (state.profile.onboarded) lsSet(KEY_BAK, JSON.stringify({ at: today(), data: state })); // undo path for a wrong file
   if (!lsSet(KEY, JSON.stringify(d))) throw new Error('storage');
   load();
 }
-export function resetAll() { clearTimeout(saveTimer); try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_BAK); } catch {} load(); save(true); }
+export function resetAll() { clearTimeout(saveTimer); saveTimer = null; try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_BAK); } catch {} load(); save(true); }

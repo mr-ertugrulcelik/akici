@@ -118,6 +118,20 @@ export function pic(emoji, seed = 0, size = 76, cls = '') {
     `<img src="${TW}${emojiCode(e)}.svg" alt="" loading="lazy" decoding="async" width="${Math.round(size * .62)}" height="${Math.round(size * .62)}" data-emo="${esc(e)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'emo',textContent:this.dataset.emo}))"></div>`;
 }
 
+// ---- on-screen keyboard: keep fixed bottom bars ("Kontrol et") above it ----
+// Android Chrome resizes the layout (viewport meta interactive-widget=resizes-content), so nothing to do there.
+// iOS Safari only shrinks the visual viewport: expose the covered height as --kb and lift the bar by it.
+if (window.visualViewport) {
+  const vv = window.visualViewport, root = document.documentElement;
+  const upd = () => {
+    const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+    const open = kb > 80;
+    root.style.setProperty('--kb', (open ? kb : 0) + 'px');
+    root.classList.toggle('kb-open', open);
+  };
+  vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd);
+}
+
 // ---- in-app history (so "back" buttons never leave the app after a deep link) ----
 let navIdx = history.state?.akiciNav ?? 0, replacing = false;
 if (history.state?.akiciNav == null) history.replaceState({ ...(history.state || {}), akiciNav: navIdx }, '');

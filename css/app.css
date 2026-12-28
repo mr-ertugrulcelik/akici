@@ -1278,3 +1278,16 @@ a.stat.link:active { transform: scale(.97); }
 .install-steps .n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--cobalt-soft); color: var(--cobalt-ink); font-weight: 800; font-size: 14px; }
 .text-in { font: inherit; font-size: 16px; border: 0; background: var(--surface-2); color: var(--ink); border-radius: 10px; padding: 8px 12px; min-height: 44px; width: 46%; max-width: 220px; text-align: right; }
 .text-in:focus { outline: 2px solid var(--cobalt); outline-offset: 1px; }
+
+/* ---- on-screen keyboard (iOS): lift bottom bars above it, see ui.js ---- */
+.footer-bar { transform: translateY(calc(-1 * var(--kb, 0px))); transition: transform .18s var(--ease); }
+.kb-open .footer-bar { padding-bottom: 12px; }
+.kb-open .tabbar { display: none; }
+
+/* ---- touch targets: at least 44 × 44 px ---- */
+.seg.chips { padding-top: 6px; padding-bottom: 6px; }
+.seg.chips button { position: relative; }
+.seg.chips button::after { content: ""; position: absolute; inset: -5px -4px; }
+.ex-item .icon-btn { width: 44px; height: 44px; border-radius: 12px; }
+.setting input[type="time"], .setting select { min-height: 44px; }
+.setting input[type="range"] { height: 44px; }

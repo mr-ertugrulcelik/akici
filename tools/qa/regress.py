@@ -114,6 +114,36 @@ with sync_playwright() as pw:
     errs = p.errs; c.close()
     check('no console errors (nav/backup)', not errs, '; '.join(errs)[:200])
 
+    # --- Phase 3: reload mid-lesson keeps answers, bad routes, multi-tab sync, keyboard meta
+    check('viewport resizes content for the keyboard (Android)', 'interactive-widget=resizes-content' in html)
+    c, p = ctx(seed(0))
+    p.goto(BASE + '#/learn/new'); p.wait_for_selector('.flash')
+    for _ in range(12):  # through the 5 intro cards and a few exercises
+        p.wait_for_timeout(200)
+        if p.locator('.footer-bar [data-next]').count(): p.locator('.footer-bar [data-next]').first.click(); continue
+        if p.locator('.footer-bar [data-c]').count(): p.locator('.footer-bar [data-c]').first.click(); continue
+        if p.locator('.opt:not([disabled])').count(): p.locator('.opt:not([disabled])').first.click(); continue
+        if p.locator('#ans:not([disabled])').count(): p.fill('#ans', 'test'); p.locator('.footer-bar [data-act]').click(); continue
+    before = json.loads(p.evaluate("localStorage.getItem('akici:v1')"))
+    p.reload(); p.wait_for_timeout(1200)
+    after = json.loads(p.evaluate("localStorage.getItem('akici:v1')"))
+    seen = sum(1 for w in after['words'].values() if w.get('s', 0) > 0)
+    check('reload mid-lesson saves the answers given so far', seen > 0 and after['streak']['n'] >= 1, f'{seen} graded words')
+    for r, want in [('#/learn/cat/zzz', 'Konu bulunamadı'), ('#/learn/word/999999', 'Kelime bulunamadı'), ('#/learn/level/C9', 'Seviye bulunamadı')]:
+        p.goto(BASE + r); p.wait_for_timeout(700)
+        check(f'bad lesson link {r}', want in p.locator('#app').inner_text())
+    p.goto(BASE + '#/word/999999'); p.wait_for_timeout(700)
+    check('missing word page has a back button', p.locator('[data-back]').count() >= 1)
+    p.goto(BASE + '#/words?st=bogus'); p.wait_for_selector('.status-seg button'); p.wait_for_timeout(300)
+    check('unknown words filter falls back to "Tümü"', p.locator('.status-seg button.on').get_attribute('data-st') == 'all')
+    # two tabs: a change in one shows up in the other
+    p.goto(BASE + '#/home'); p.wait_for_selector('.hero')
+    p2 = c.new_page(); p2.errs = []; p2.on('pageerror', lambda e: p2.errs.append(str(e))); p2.goto(BASE + '#/profile'); p2.wait_for_selector('#pname')
+    p2.fill('#pname', 'Zeynep'); p2.locator('#pname').blur(); p2.wait_for_timeout(600)
+    check('other tab picks up changes (name on home)', 'Zeynep' in p.locator('.greet').inner_text(), p.locator('.greet').inner_text())
+    errs = p.errs + p2.errs; c.close()
+    check('no console errors (phase 3)', not errs, '; '.join(errs)[:200])
+
     # --- corrupted storage with a backup -> restored
     bak = seed(12).replace("localStorage.setItem('akici:v1',JSON.stringify(st));", "localStorage.setItem('akici:v1:bak',JSON.stringify({at:'2026-01-01',data:st}));localStorage.setItem('akici:v1','{broken');")
     c, p = ctx(bak)

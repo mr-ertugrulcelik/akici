@@ -68,6 +68,13 @@ const EASIER = { spell: 'tr2en', listenType: 'listen', gap: 'en2tr', tr2en: 'en2
 // ---------------- render ----------------
 export async function render(root, { params, go }) {
   const mode = params[0] || 'daily', arg = params[1];
+  const bad = (mode === 'cat' && !CATS[arg]) || (mode === 'level' && !['A1', 'A2', 'B1', 'B2'].includes(arg)) || (mode === 'word' && !W(arg));
+  if (bad) {
+    root.innerHTML = `<div class="empty" style="padding-top:80px"><div class="e">${icon('search')}</div><h3>${mode === 'word' ? 'Kelime bulunamadı' : mode === 'cat' ? 'Konu bulunamadı' : 'Seviye bulunamadı'}</h3><p>Bağlantı eski veya hatalı olabilir.</p>
+      <div class="stack mt"><button class="btn" data-a="words">Kelimelere git</button><button class="btn ghost" data-a="home">Ana sayfa</button></div></div>`;
+    root.onclick = (e) => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) replaceRoute(a); };
+    return;
+  }
   const plan = planFor(mode, arg);
   if (!plan.steps.length) {
     const anyNew = nextNewWords(1).length > 0, anyCards = Object.keys(S().words).length > 0;
@@ -375,8 +382,13 @@ export async function render(root, { params, go }) {
     b.querySelector('[data-more]') && (b.querySelector('[data-more]').onclick = () => replaceRoute(dueWords(1).length ? 'review/all?' + Date.now() : 'learn/new?' + Date.now()));
   }
 
+  // Closing or reloading the page mid-lesson: keep what was answered so far. (A page kept in the back-forward cache
+  // may come back and continue, so only save when it is really going away.)
+  const onPageHide = (e) => { if (!e.persisted && !quit && answered) persist(true); };
+  addEventListener('pagehide', onPageHide);
   loop();
   return () => {
+    removeEventListener('pagehide', onPageHide);
     if (!quit) { quit = true; if (answered) persist(true); }
     detach && detach(); Audio.stop();
     document.querySelectorAll('.modal-back').forEach((m) => m.remove());

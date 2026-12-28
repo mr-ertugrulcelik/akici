@@ -40,7 +40,7 @@ export async function render(root, ctx) {
   // Keep these numbers in sync with planFor('daily') in session.js.
   const rv = Math.min(due, 20), nw = Math.min(left, rv >= 15 ? 3 : 5, nextNewWords(5).length);
   let cta, ctaSub;
-  if (rv > 0 && nw > 0) { cta = 'Günlük dersine başla'; ctaSub = `${rv} tekrar + ${nw} yeni kelime`; }
+  if (rv > 0 && nw > 0) { cta = goalDone ? 'Hedefin tamam — devam et' : doneToday ? 'Bir ders daha' : 'Günlük dersine başla'; ctaSub = `${rv} tekrar + ${nw} yeni kelime`; }
   else if (rv > 0) { cta = 'Tekrarlarını yap'; ctaSub = `${rv} kelimenin tekrar zamanı geldi`; }
   else if (nw > 0) { cta = ws.total ? (doneToday ? 'Bir ders daha?' : 'Yeni kelimeler öğren') : 'İlk dersine başla'; ctaSub = `${nw} yeni kelime · yaklaşık 3 dakika`; }
   else { cta = goalDone ? 'Bugünkü hedef tamam!' : 'Ekstra pratik yap'; ctaSub = goalDone ? 'İstersen zayıf kelimelerini pekiştir.' : 'Yeni kelime kotan doldu — zayıf kelimelerini pekiştir.'; }
