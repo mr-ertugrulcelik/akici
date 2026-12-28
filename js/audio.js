@@ -2,7 +2,8 @@
 //
 // Public API (stable):
 //   Audio.init(settings)                         settings: {accent, rate, voice}
-//   Audio.speak(text, {rate, onend, el})         el gets class "playing" while speaking; onend ALWAYS fires exactly
+//   Audio.speak(text, {rate, slow, onend, el})   slow: clearly slower playback that doesn't rely on the engine
+//                                                honouring rate (see speakSlow). el gets class "playing" while speaking; onend ALWAYS fires exactly
 //                                                once (finished, interrupted, failed or timed out). Returns a Promise
 //                                                that resolves with the end reason (never rejects).
 //   Audio.stop()
@@ -11,6 +12,7 @@
 //   Audio.setVoice(name) · Audio.setAccent('en-GB'|'en-US') · Audio.setRate(n)
 // Additions:
 //   Audio.voice() -> {name, lang} | null         the voice that will be used right now
+//   Audio.prefetch(text)                         warm the recorded-audio cache for a word (used by slow mode)
 //   Audio.onVoices(cb) -> unsubscribe            cb() whenever the voice list changes (voices load asynchronously)
 //   Audio.ready() -> Promise                     resolves once voice loading has settled (loaded or given up)
 //
@@ -229,10 +231,13 @@ function bestRecording(urls) {
 // Recorded audio is needed when TTS is missing, or voices settled and none of them is English.
 const needsRecorded = () => !ttsSupported || (voicesSettled && !voiceList.length);
 
-async function playRecorded(j) {
+async function playRecorded(j, maxWait = 0) {
   const word = wordKey(j.text);
   if (!word) return false;
-  const url = bestRecording(await lookupRecording(word));
+  let found = lookupRecording(word);
+  // Slow mode can't keep the learner waiting on a slow network: give up early and fall back to TTS.
+  if (maxWait) found = Promise.race([found, new Promise((r) => setTimeout(() => r(null), maxWait))]);
+  const url = bestRecording(await found);
   if (!url || j.done) return false;
   return new Promise((resolve) => {
     const m = mediaEl();
@@ -245,11 +250,15 @@ async function playRecorded(j) {
     j.stopMedia = () => { try { m.pause(); } catch { /* ignore */ } end(true); };
     m.onended = () => end(true);
     m.onerror = () => end(false);
-    // Safety net: a word recording is never longer than a few seconds.
-    j.mediaTimer = setTimeout(() => { try { m.pause(); } catch { /* ignore */ } end(true); }, 9000);
+    // Safety net: a word recording is never longer than a few seconds (longer when slowed down).
+    j.mediaTimer = setTimeout(() => { try { m.pause(); } catch { /* ignore */ } end(true); }, j.slow ? 14000 : 9000);
     try {
       m.src = url; m.volume = 1;
-      m.playbackRate = j.rate < 0.8 ? 0.75 : 1;
+      // Set after src (loading resets playbackRate to defaultPlaybackRate) and keep pitch natural.
+      const pr = j.slow ? SLOW_MEDIA_RATE : j.rate < 0.8 ? 0.75 : 1;
+      m.defaultPlaybackRate = pr; m.playbackRate = pr;
+      if ('preservesPitch' in m) m.preservesPitch = true; else if ('webkitPreservesPitch' in m) m.webkitPreservesPitch = true;
+      m.onplaying = () => { if (m.playbackRate !== pr) m.playbackRate = pr; };
       const p = m.play();
       if (p && p.catch) p.catch(() => end(false));               // autoplay blocked etc. -> fail quietly
     } catch { end(false); }
@@ -260,6 +269,10 @@ async function playRecorded(j) {
 // Speaking
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// Slow mode: TTS at roughly half the learner's normal speed, recordings at 65 %, words a clear pause apart.
+const SLOW_FACTOR = 0.55, SLOW_MIN = 0.3, SLOW_MAX = 0.6, SLOW_MEDIA_RATE = 0.65, SLOW_GAP_MS = 280;
+const slowRate = () => clamp(rate * SLOW_FACTOR, SLOW_MIN, SLOW_MAX);
 
 // Generous upper bound for how long an utterance can take, from text length and rate.
 const estimateMs = (text, r) => (String(text).length / (13 * r)) * 1000 * 1.8 + 2500;
@@ -283,11 +296,11 @@ function cancelSynth() {
 }
 
 // One TTS attempt. Resolves to 'end' | 'error:<code>' | 'stuck' | 'timeout' | 'aborted'.
-function ttsAttempt(j, entry) {
+function ttsAttempt(j, entry, text = j.text) {
   return new Promise((resolve) => {
     if (j.done) { resolve('aborted'); return; }
     let u;
-    try { u = new SpeechSynthesisUtterance(j.text); } catch { resolve('error:construct'); return; }
+    try { u = new SpeechSynthesisUtterance(text); } catch { resolve('error:construct'); return; }
     j.u = u;                                                       // strong reference: avoids GC'd utterances losing onend
     if (entry) u.voice = entry.v;
     u.lang = entry ? entry.lang : accent;
@@ -304,7 +317,7 @@ function ttsAttempt(j, entry) {
       clearTimeout(j.startTimer);
       // Re-arm the end timeout from the real start.
       clearTimeout(j.endTimer);
-      j.endTimer = setTimeout(() => { if (job === j) cancelSynth(); done('timeout'); }, estimateMs(j.text, j.rate));
+      j.endTimer = setTimeout(() => { if (job === j) cancelSynth(); done('timeout'); }, estimateMs(text, j.rate));
       // Chrome desktop silently stops remote (Google) voices after ~15 s; pause/resume keeps them alive.
       // Not on Android, where pause() ends speech for good.
       if (entry && !entry.v.localService && !IS_ANDROID) {
@@ -320,7 +333,7 @@ function ttsAttempt(j, entry) {
     const startWait = entry && !entry.v.localService ? 5000 : 3000;
     j.startTimer = setTimeout(() => { if (!started) done('stuck'); }, startWait);
     // Overall safety net in case onstart never fires but speech still plays and onend is lost.
-    j.endTimer = setTimeout(() => done(started ? 'timeout' : 'stuck'), startWait + estimateMs(j.text, j.rate));
+    j.endTimer = setTimeout(() => done(started ? 'timeout' : 'stuck'), startWait + estimateMs(text, j.rate));
     try {
       if (synth.paused) synth.resume();                           // iOS can be left paused after an interruption
       synth.speak(u);
@@ -328,29 +341,21 @@ function ttsAttempt(j, entry) {
   });
 }
 
-async function run(j) {
-  const word = wordKey(j.text);
-  // No TTS or no English voice: recorded audio first for single words.
-  if (needsRecorded() && word) {
-    if (await playRecorded(j)) { finish(j, 'end'); return; }
-    if (j.done) return;
-  }
-  if (!ttsSupported) { finish(j, 'unsupported'); return; }
-
+// Speak one piece of text with retries and voice fallback. Resolves to 'end' | 'timeout' | a stop code
+// ('interrupted', 'canceled', 'not-allowed', 'aborted', 'blocked') | 'failed'. Never calls finish().
+async function speakTts(j, text) {
   if (!chosen || !voiceList.length) pick();
   let entry = chosen;
   for (let attempt = 0; attempt < 3 && !j.done; attempt++) {
-    const r = await ttsAttempt(j, entry);
-    if (j.done) return;
-    if (r === 'end' || r === 'timeout') { finish(j, r === 'end' ? 'end' : 'timeout'); return; }
+    const r = await ttsAttempt(j, entry, text);
+    if (j.done) return 'aborted';
+    if (r === 'end' || r === 'timeout') return r;
     const code = r.replace('error:', '');
-    if (code === 'interrupted' || code === 'canceled' || code === 'not-allowed' || code === 'aborted') {
-      finish(j, code); return;                                     // stopped, or no user gesture yet: fail silently
-    }
-    if (code === 'audio-busy' || code === 'audio-hardware') { finish(j, 'failed'); return; } // not the voice's fault
+    if (code === 'interrupted' || code === 'canceled' || code === 'not-allowed' || code === 'aborted') return code; // stopped, or no gesture yet
+    if (code === 'audio-busy' || code === 'audio-hardware') return 'failed';   // not the voice's fault
     if (r === 'stuck') {
       cancelSynth();                                               // un-stick Chrome's queue, then retry once
-      if (!unlocked) { finish(j, 'blocked'); return; }             // Safari ignores pre-gesture speech silently
+      if (!unlocked) return 'blocked';                             // Safari ignores pre-gesture speech silently
       if (attempt >= 1) break;
       await wait(80, j);
       continue;
@@ -362,7 +367,61 @@ async function run(j) {
     entry = next;                                                  // null => let the engine choose by lang
     await wait(60, j);
   }
+  return 'failed';
+}
+
+const STOPPED = new Set(['interrupted', 'canceled', 'not-allowed', 'aborted', 'blocked']);
+
+// Slow mode. Lowering utterance.rate alone is not enough: some engines barely stretch a short word, and on recent
+// iOS versions the rate is sometimes ignored altogether. So, in order:
+//   1. a single word with a human recording -> the recording, time-stretched by the media element (pitch kept);
+//   2. several words -> one utterance per word at the slow rate, with a pause in between;
+//   3. otherwise -> one utterance at the slow rate.
+// Words spoken on their own, except small function words, which stay glued to their neighbour: "a" alone would be
+// read as the letter /eɪ/ ("a lot" -> one chunk; "in front of" -> one chunk; "look after" -> two).
+const GLUE = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'for', 'by', 'with', 'from', 'up', 'as', 'and', 'or']);
+function slowChunks(text) {
+  const out = [];
+  let pending = '';
+  for (const w of text.split(' ')) {
+    const bare = w.toLowerCase().replace(/[^a-z']/g, '');
+    if (GLUE.has(bare)) { pending = pending ? pending + ' ' + w : w; continue; }
+    out.push(pending ? pending + ' ' + w : w); pending = '';
+  }
+  if (pending) { if (out.length) out[out.length - 1] += ' ' + pending; else out.push(pending); }
+  return out;
+}
+
+async function speakSlow(j) {
+  const word = wordKey(j.text);
+  if (word && navigator.onLine !== false && await playRecorded(j, 1500)) return 'end';
+  if (j.done) return 'aborted';
+  if (!ttsSupported) return 'unsupported';
+  const parts = slowChunks(j.text);
+  if (parts.length < 2 || parts.length > 8) return speakTts(j, j.text);
+  let r = 'end';
+  for (let i = 0; i < parts.length && !j.done; i++) {
+    if (i) await wait(SLOW_GAP_MS, j);
+    if (j.done) break;
+    r = await speakTts(j, parts[i]);
+    if (r !== 'end' && r !== 'timeout') return r;
+  }
+  return j.done ? 'aborted' : r;
+}
+
+async function run(j) {
+  const word = wordKey(j.text);
+  // No TTS or no English voice: recorded audio first for single words.
+  if (needsRecorded() && word) {
+    if (await playRecorded(j)) { finish(j, 'end'); return; }
+    if (j.done) return;
+  }
+  if (!ttsSupported) { finish(j, 'unsupported'); return; }
+
+  const r = j.slow ? await speakSlow(j) : await speakTts(j, j.text);
   if (j.done) return;
+  if (r === 'end' || r === 'timeout') { finish(j, r); return; }
+  if (STOPPED.has(r) || r === 'unsupported') { finish(j, r); return; }
   // TTS failed: last resort for single words is the recorded pronunciation.
   if (word && unlocked && !needsRecorded() && await playRecorded(j)) { finish(j, 'end'); return; }
   cancelSynth();
@@ -421,6 +480,10 @@ export const Audio = {
   voice() { if (!chosen && ttsSupported) pick(); return chosen ? { name: chosen.name, lang: chosen.lang } : null; },
   onVoices(cb) { listeners.add(cb); return () => listeners.delete(cb); },
   ready() { return settledP; },
+  prefetch(text) {
+    const w = wordKey(text);
+    if (w && navigator.onLine !== false) lookupRecording(w).catch(() => {});
+  },
 
   setVoice(name) { wantName = name || ''; if (ttsSupported) pick(); },
   setAccent(a) {
@@ -437,10 +500,11 @@ export const Audio = {
     document.querySelectorAll('.speak.playing').forEach((b) => b.classList.remove('playing'));
   },
 
-  speak(text, { rate: r, onend, el } = {}) {
+  speak(text, { rate: r, slow = false, onend, el } = {}) {
     let resolve; const p = new Promise((res) => { resolve = res; });
     const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
-    const j = { id: ++jobSeq, text: t, rate: clamp(Number(r) || rate, 0.5, 1.5), onend, el, resolve, done: false };
+    const jr = slow ? slowRate() : clamp(Number(r) || rate, SLOW_MIN, 1.5);
+    const j = { id: ++jobSeq, text: t, rate: jr, slow: !!slow, onend, el, resolve, done: false };
     const hadSomething = !!job || (ttsSupported && (synth.speaking || synth.pending));
     halt('interrupted');
     if (!t) { finish(j, 'empty'); return p; }
@@ -448,6 +512,8 @@ export const Audio = {
     if (!ttsSupported && !wordKey(t)) { finish(j, 'unsupported'); return p; }
     job = j;
     if (el && el.classList) el.classList.add('playing');
+    // The slowed recording plays after an await; unlock the media element now, inside the tap (iOS).
+    if (slow && wordKey(t) && navigator.onLine !== false) primeMedia();
     // Chrome may drop a speak() issued in the same tick as cancel(). Defer a little — but only once a gesture has
     // unlocked speech, because the very first speak on iOS must run synchronously inside the gesture.
     const go = () => { if (!j.done) run(j).catch(() => finish(j, 'failed')); };

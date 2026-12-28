@@ -92,7 +92,7 @@ function setupTabbar() {
 // Global delegated handlers: speak buttons + light click sound
 document.addEventListener('click', (e) => {
   const sp = e.target.closest('[data-speak]');
-  if (sp) { e.preventDefault(); Audio.speak(sp.dataset.speak, { el: sp, rate: sp.dataset.slow ? 0.6 : undefined }); }
+  if (sp) { e.preventDefault(); Audio.speak(sp.dataset.speak, { el: sp, slow: !!sp.dataset.slow }); }
 });
 
 const idle = (fn, timeout = 2000) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout }) : setTimeout(fn, 600));

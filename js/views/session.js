@@ -272,6 +272,7 @@ export async function render(root, { params, go }) {
       case 'listen': {
         const opts = shuffle([w, ...distractors(w, 3, 'w')]);
         setTimeout(() => Audio.speak(hw), 300);
+        Audio.prefetch(hw);
         return choose(step, {
           title: 'Duyduğun kelime hangisi?',
           main: `<button class="big-speaker speak" data-speak="${esc(hw)}" aria-label="Tekrar dinle">${icon('speaker')}</button>
@@ -281,6 +282,7 @@ export async function render(root, { params, go }) {
       }
       case 'listenType': {
         setTimeout(() => Audio.speak(hw), 300);
+        Audio.prefetch(hw);
         return typeIt(step, {
           title: 'Duyduğunu yaz',
           main: `<button class="big-speaker speak" data-speak="${esc(hw)}" aria-label="Tekrar dinle">${icon('speaker')}</button>
