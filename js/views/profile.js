@@ -1,4 +1,4 @@
-import { routeName } from '../nav.js';
+import { routeName, href } from '../nav.js';
 import { S, save, wordStats, today, addDays, dayNum, LEVELS, resetAll, backupInfo } from '../store.js';
 import { exportBackup, importBackup } from '../backup.js';
 import { loadGrammar } from '../data.js';
@@ -44,7 +44,7 @@ export async function render(root, { go }) {
     </div>
     <div class="stats-grid mt">
       <div class="stat"><b>${st.streak.n}</b><span>Günlük seri · en iyi ${st.streak.best}</span></div>
-      <div class="stat"><b>${ws.mastered}</b><span>Öğrenilen kelime</span></div>
+      <a class="stat link" href="${href(ws.mastered ? 'words?st=mastered' : 'words?st=learning')}"><b>${ws.mastered}</b><span>Öğrenilen · ${ws.learning} öğreniliyor</span></a>
       <div class="stat"><b>${gDone}<small style="font-size:16px;color:var(--ink-3)">/${units.length || 115}</small></b><span>Gramer ünitesi</span></div>
     </div>
     <div class="card mt">

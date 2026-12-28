@@ -4,7 +4,7 @@
 // file). Any change to JS/CSS/HTML/data => new hash => new sw.js bytes => browsers install the new version.
 // Run build_data.py before every deploy. Never edit the block between the markers by hand.
 // <generated>
-const VERSION = 'akici-a7b58e63c7';
+const VERSION = 'akici-0094f7c04b';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

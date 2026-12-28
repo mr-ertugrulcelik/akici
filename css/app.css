@@ -1291,3 +1291,9 @@ a.stat.link:active { transform: scale(.97); }
 .ex-item .icon-btn { width: 44px; height: 44px; border-radius: 12px; }
 .setting input[type="time"], .setting select { min-height: 44px; }
 .setting input[type="range"] { height: 44px; }
+
+/* ---- QA round 2: remaining touch targets, long word list ---- */
+.example .icon-btn { width: 44px; height: 44px; }
+.footer-bar .fb-ex .icon-btn::after { content: ""; position: absolute; inset: -4px; } /* 36px visual, 44px hit area */
+.switch::before { content: ""; position: absolute; inset: -7px -4px; }                  /* 51x31 visual, 59x45 hit area */
+.wrow { content-visibility: auto; contain-intrinsic-size: auto 68px; }                  /* skip painting off-screen rows */
