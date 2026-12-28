@@ -1,7 +1,7 @@
-import { S, saveUnitResult, markUnitRead, addXp, touchStreak, save } from '../store.js';
+import { S, saveUnitResult, markUnitRead, addXp, touchStreak, save, requestPersist } from '../store.js';
 import { loadGrammar } from '../data.js';
 import { Audio } from '../audio.js';
-import { icon, esc, rich, inline, shuffle, confetti, sfx, modal, ring, buzz, countUp } from '../ui.js';
+import { icon, esc, rich, inline, shuffle, confetti, sfx, modal, ring, buzz, countUp, replaceRoute } from '../ui.js';
 import { compare, feedback, actionBar, optionKeys, wordBank, endsWithContraction, norm } from '../check.js';
 
 const SECTION_TR = {
@@ -71,7 +71,7 @@ function table(rows) {
 
 function lesson(root, { params, go }, units) {
   const u = units.find((x) => x.id === +params[0]);
-  if (!u) { go('grammar'); return; }
+  if (!u) { replaceRoute('grammar'); return; }
   const g = S().grammar[u.id];
   const idx = units.indexOf(u), next = units[idx + 1], prev = units[idx - 1];
   markUnitRead(u.id);
@@ -114,7 +114,7 @@ function practice(root, { params, go }, units) {
     title = (SECTION_TR[sec] || sec) + ' sınavı';
   } else {
     unit = units.find((u) => u.id === +params[0]);
-    if (!unit) { go('grammar'); return; }
+    if (!unit) { replaceRoute('grammar'); return; }
     items = unit.exercises.map((e) => ({ ...e, _u: unit.id })); title = 'Ünite ' + unit.id;
   }
   let i = 0, right = 0, quit = false, detach = null;
@@ -123,7 +123,7 @@ function practice(root, { params, go }, units) {
   root.querySelector('[data-quit]').onclick = () => {
     if (document.querySelector('.modal-back')) return;
     const m = modal(`<h2>Alıştırmadan çıkılsın mı?</h2><p class="muted mt">Bu denemedeki cevapların kaydedilmeyecek.</p><div class="stack mt"><button class="btn" data-close>Devam et</button><button class="btn ghost" data-end>Çık</button></div>`);
-    m.el.querySelector('[data-end]').onclick = () => { m.close(); quit = true; go(unit ? 'unit/' + unit.id : 'grammar'); };
+    m.el.querySelector('[data-end]').onclick = () => { m.close(); quit = true; replaceRoute(unit ? 'unit/' + unit.id : 'grammar'); };
   };
 
   const blankify = (q) => inline(q).replace(/_{3,}/g, '<span class="blank">?</span>');
@@ -222,7 +222,7 @@ function practice(root, { params, go }, units) {
       if (passedNow) xp += 20;
     }
     addXp(xp, 'gx');
-    const streak = touchStreak(); save();
+    const streak = touchStreak(); save(); requestPersist();
     sfx.done(); if (pct >= 70) confetti(pct === 100 ? 120 : 70);
     const nextU = unit ? units[units.indexOf(unit) + 1] : null;
     const medal = pct >= 90 ? ['gold', 'trophy'] : pct >= 70 ? ['turq', 'star'] : ['', 'book'];
@@ -239,7 +239,7 @@ function practice(root, { params, go }, units) {
     const secondary = pct < 70 && unit ? ['practice/' + unit.id + '?r=' + Date.now(), 'Tekrar dene'] : ['grammar', 'Ünite listesi'];
     b.innerHTML = `<div class="in two"><button class="btn secondary" data-go="${secondary[0]}">${secondary[1]}</button><button class="btn" data-go="${primary[0]}">${primary[1]}</button></div>`;
     root.appendChild(b);
-    b.onclick = (ev) => { const t = ev.target.closest('[data-go]'); if (t) go(t.dataset.go); };
+    b.onclick = (ev) => { const t = ev.target.closest('[data-go]'); if (t) replaceRoute(t.dataset.go); };
   })();
   return () => { quit = true; detach && detach(); };
 }

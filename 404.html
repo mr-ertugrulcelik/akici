@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Akıcı</title>
+  <script>
+    // Unknown path on static hosting: send the visitor into the app instead of a dead end.
+    // /akici/words/12 -> /akici/#/words/12 (only for real app routes; anything else opens the start page).
+    (function () {
+      var p = location.pathname, root = /^\/akici(\/|$)/.test(p) ? '/akici/' : '/';
+      var rest = p.slice(root.length).replace(/\/+$/, '');
+      var known = /^(home|words|word|grammar|unit|practice|profile|settings|learn|review|onboarding|setup)(\/|$)/;
+      location.replace(root + (known.test(rest) ? '#/' + rest + location.search : ''));
+    })();
+  </script>
+</head>
+<body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 24px">
+  <p>Yönlendiriliyor… <a href="/akici/">Akıcı'yı aç</a></p>
+</body>
+</html>

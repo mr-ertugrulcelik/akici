@@ -1,8 +1,8 @@
 // Word learning & review session engine.
-import { S, introduce, proveKnown, grade, addXp, touchStreak, day, save, MASTERED } from '../store.js';
+import { S, introduce, proveKnown, grade, addXp, touchStreak, day, save, MASTERED, requestPersist } from '../store.js';
 import { nextNewWords, dueWords, distractors, W, allWords, newLeftToday, posTr, CATS, headword, findToken, gapOptions, homophones } from '../data.js';
 import { Audio } from '../audio.js';
-import { icon, esc, pic, shuffle, confetti, sfx, toast, modal, buzz, countUp } from '../ui.js';
+import { icon, esc, pic, shuffle, confetti, sfx, toast, modal, buzz, countUp, replaceRoute } from '../ui.js';
 import { compare, feedback, actionBar, optionKeys, wordBank, tokenize, modalOpen } from '../check.js';
 
 const XP_RIGHT = 10, XP_DONE = 15, XP_PERFECT = 10;
@@ -339,6 +339,7 @@ export async function render(root, { params, go }) {
     day().ms += Math.max(answered ? 1 : 0, Math.round((Date.now() - startedAt) / 60000));
     save();
     const streak = answered ? touchStreak() : { extended: false, n: S().streak.n };
+    if (answered) requestPersist();
     return { reviewed, acc, streak };
   }
   function finish(early) {
@@ -347,7 +348,7 @@ export async function render(root, { params, go }) {
     const p = persist(early);
     if (!p) return;
     const { reviewed, acc, streak } = p;
-    if (!answered) { go('home'); return; }
+    if (!answered) { replaceRoute('home'); return; }
     const learned = plan.newW.filter((w) => !known.has(w.id) && result.has(w.id)).length;
     const proven = known.size;
     const mastered = [...result.keys()].filter((id) => (S().words[id]?.b || 0) >= MASTERED).length;
@@ -366,8 +367,9 @@ export async function render(root, { params, go }) {
     const b = document.createElement('div'); b.className = 'footer-bar';
     b.innerHTML = `<div class="in two"><button class="btn secondary" data-more>Bir ders daha</button><button class="btn" data-home>Devam</button></div>`;
     root.appendChild(b);
-    b.querySelector('[data-home]').onclick = () => go('home');
-    b.querySelector('[data-more]').onclick = () => go(dueWords(1).length ? 'review/all' : 'learn/new?' + Date.now());
+    // Leaving a finished lesson replaces its history entry, so the back button doesn't start it again.
+    b.querySelector('[data-home]').onclick = () => replaceRoute('home');
+    b.querySelector('[data-more]').onclick = () => replaceRoute(dueWords(1).length ? 'review/all?' + Date.now() : 'learn/new?' + Date.now());
   }
 
   loop();

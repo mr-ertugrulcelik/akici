@@ -1,11 +1,16 @@
-import { S, day, goalPct, wordStats, today, addDays, save } from '../store.js';
+import { S, day, goalPct, wordStats, today, addDays, dayNum, save } from '../store.js';
+import { exportBackup } from '../backup.js';
 import { wordOfDay, dueWords, newLeftToday, nextNewWords, posTr, loadGrammar } from '../data.js';
-import { icon, esc, pic, ring } from '../ui.js';
+import { icon, esc, pic, ring, toast } from '../ui.js';
 
 const DAYS = ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'];
 const DAYS_LONG = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const dateLine = (d = new Date()) => `${DAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+
+const since = (d) => (d ? dayNum(today()) - dayNum(d) : Infinity);
+/** Remind to export a backup file once there is real progress, at most every 14 days, until one is ≤ 30 days old. */
+function needsBackup(st, ws) { return ws.total >= 30 && since(st.backup.last) >= 30 && since(st.backup.snooze) >= 14; }
 
 function greeting() {
   const h = new Date().getHours();
@@ -94,6 +99,8 @@ export async function render(root, ctx) {
     <div id="gcard" class="tile skeleton" aria-hidden="true"></div>
   </div>
 
+  ${needsBackup(st, ws) ? `<div class="card nudge mt" id="bkNudge"><span class="ico c-turq">${icon('download')}</span><div class="grow"><b>İlerlemeni yedekle</b><p>${ws.total} kelimelik ilerlemen yalnızca bu cihazda duruyor. Bir yedek dosyası al; telefon değişse veya tarayıcı verileri silinse de kaybolmasın.</p><div class="row nudge-act"><button class="btn small" data-backup>Yedek al</button><button class="btn ghost small" data-snooze>Sonra</button></div></div></div>` : ''}
+
   <h3 class="section-title">İlerlemen</h3>
   <div class="stats-grid">
     <a class="stat link" href="#/words?st=mastered"><b>${ws.mastered}</b><span>Öğrenilen</span></a>
@@ -103,6 +110,11 @@ export async function render(root, ctx) {
 
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-speak]')) return;
+    if (e.target.closest('[data-backup]')) {
+      exportBackup().then((r) => { if (r === 'cancel') return; toast(r === 'shared' ? 'Yedek hazır — Dosyalar\'a veya Drive\'a kaydet' : 'Yedek dosyası indirildi'); root.querySelector('#bkNudge')?.remove(); });
+      return;
+    }
+    if (e.target.closest('[data-snooze]')) { st.backup.snooze = today(); save(); root.querySelector('#bkNudge')?.remove(); return; }
     const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
   });
 

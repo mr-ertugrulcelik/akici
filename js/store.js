@@ -1,5 +1,7 @@
 // Persistent state: profile, settings, word SRS, grammar progress, XP, streak.
 const KEY = 'akici:v1';
+const KEY_BAK = 'akici:v1:bak';     // automatic daily snapshot { at: 'YYYY-MM-DD', data }
+const KEY_BAD = 'akici:v1:corrupt'; // unreadable data is parked here instead of being overwritten
 
 export const LEVELS = ['A1', 'A2', 'B1', 'B2'];
 // Leitner-style SRS intervals in days for boxes 0..7. Box >= MASTERED counts as "öğrenildi".
@@ -22,26 +24,63 @@ function fresh() {
     grammar: {}, // unitId -> { best, done, n, l, read }
     days: {},    // 'YYYY-MM-DD' -> { xp, nw, rv, gx, ms }
     xp: 0,
+    backup: { last: '', snooze: '', asked: '' }, // last manual export, backup-nudge snooze, last storage.persist() request
     streak: { n: 0, last: '', best: 0, freeze: 1 },
     seenWotd: '',
   };
 }
 
-let state;
+let state, recovered = null;
+const valid = (d) => !!d && typeof d === 'object' && d.v === 1 && typeof d.profile === 'object' && typeof d.words === 'object';
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+function readBackup() { try { const b = JSON.parse(lsGet(KEY_BAK)); return b && valid(b.data) ? b : null; } catch { return null; } }
+
 export function load() {
-  try { state = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); }
-  catch { state = fresh(); }
+  recovered = null;
+  const raw = lsGet(KEY);
+  let data = null;
+  if (raw) { try { data = JSON.parse(raw); } catch { data = undefined; } }
+  if (raw && !valid(data)) {
+    // Never silently replace unreadable progress with an empty profile: park it, then fall back to the daily backup.
+    lsSet(KEY_BAD, raw);
+    const bak = readBackup();
+    data = bak ? bak.data : null;
+    recovered = bak ? { from: 'backup', at: bak.at } : { from: 'none' };
+  }
+  state = Object.assign(fresh(), data || {});
   const f = fresh();
   state.profile = { ...f.profile, ...state.profile };
   state.settings = { ...f.settings, ...state.settings };
   state.streak = { ...f.streak, ...state.streak };
+  state.backup = { ...f.backup, ...state.backup };
+  if (recovered) lsSet(KEY, JSON.stringify(state));
+  else if (data && state.profile.onboarded) snapshot();
   checkStreak();
   return state;
+}
+/** Once a day keep a copy of the state as it was when the app opened (protects against corruption and bad imports). */
+function snapshot() {
+  const b = readBackup();
+  if (b && b.at === today()) return;
+  lsSet(KEY_BAK, JSON.stringify({ at: today(), data: state }));
+}
+/** Set when load() found unreadable data: { from: 'backup', at } or { from: 'none' }. */
+export const recoveryInfo = () => recovered;
+export const backupInfo = () => { const b = readBackup(); return { auto: b ? b.at : '', last: state.backup.last }; };
+/** Ask the browser not to evict our storage (Safari/Chrome may clear site data of rarely used sites). At most weekly. */
+export async function requestPersist() {
+  try {
+    if (!navigator.storage?.persist || await navigator.storage.persisted()) return true;
+    if (state.backup.asked && dayNum(today()) - dayNum(state.backup.asked) < 7) return false;
+    state.backup.asked = today(); save();
+    return await navigator.storage.persist();
+  } catch { return false; }
 }
 let saveTimer;
 export function save(now = false) {
   clearTimeout(saveTimer);
-  const w = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('save failed', e); } };
+  const w = () => { if (!lsSet(KEY, JSON.stringify(state))) console.warn('save failed'); };
   if (now) w(); else saveTimer = setTimeout(w, 150);
 }
 addEventListener('pagehide', () => save(true));
@@ -141,11 +180,13 @@ export function saveUnitResult(id, pct) {
 }
 export function markUnitRead(id) { const g = (state.grammar[id] ||= { best: 0, done: false, n: 0 }); g.read = true; save(); }
 
-export function exportData() { return JSON.stringify(state); }
+export function exportData() { state.backup.last = today(); save(true); return JSON.stringify(state); }
 export function importData(json) {
   const d = JSON.parse(json);
   if (!d || d.v !== 1 || typeof d.profile !== 'object' || typeof d.words !== 'object') throw new Error('bad');
   clearTimeout(saveTimer);
-  localStorage.setItem(KEY, JSON.stringify(d)); load();
+  if (state.profile.onboarded) lsSet(KEY_BAK, JSON.stringify({ at: today(), data: state })); // undo path for a wrong file
+  if (!lsSet(KEY, JSON.stringify(d))) throw new Error('storage');
+  load();
 }
-export function resetAll() { clearTimeout(saveTimer); localStorage.removeItem(KEY); load(); save(true); }
+export function resetAll() { clearTimeout(saveTimer); try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_BAK); } catch {} load(); save(true); }

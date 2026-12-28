@@ -4,7 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Akıcı — İngilizce Kelime ve Gramer</title>
-  <meta name="description" content="Oxford 3000 kelime listesi ve adım adım İngilizce gramer. Günlük tekrar, seri ve sesli telaffuzla İngilizceyi akıcı öğren.">
+  <meta name="description" content="Türkçe konuşanlar için ücretsiz İngilizce uygulaması: Oxford 3000 kelime, sesli telaffuz, akıllı tekrar ve Türklerin zorlandığı konulara odaklanan 115 gramer ünitesi.">
+  <!-- site URL: kept in sync by tools/set_router.py (canonical, og:url, og:image, robots.txt, sitemap.xml) -->
+  <link rel="canonical" href="https://mr-ertugrulcelik.github.io/akici/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Akıcı">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:url" content="https://mr-ertugrulcelik.github.io/akici/">
+  <meta property="og:title" content="Akıcı — İngilizceyi her gün 5 dakikada, kalıcı öğren">
+  <meta property="og:description" content="Türkçe konuşanlar için ücretsiz İngilizce uygulaması: Oxford 3000 kelime, sesli telaffuz, akıllı tekrar ve Türklerin zorlandığı konulara odaklanan 115 gramer ünitesi.">
+  <meta property="og:image" content="https://mr-ertugrulcelik.github.io/akici/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Akıcı uygulaması: palace — saray kelime kartı">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Akıcı — İngilizceyi her gün 5 dakikada, kalıcı öğren">
+  <meta name="twitter:description" content="Türkçe konuşanlar için ücretsiz İngilizce uygulaması: Oxford 3000 kelime, sesli telaffuz, akıllı tekrar ve Türklerin zorlandığı konulara odaklanan 115 gramer ünitesi.">
+  <meta name="twitter:image" content="https://mr-ertugrulcelik.github.io/akici/og-image.jpg">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Akıcı","url":"https://mr-ertugrulcelik.github.io/akici/","applicationCategory":"EducationalApplication","operatingSystem":"Web, iOS, Android","inLanguage":"tr","description":"Türkçe konuşanlar için ücretsiz İngilizce uygulaması: Oxford 3000 kelime, sesli telaffuz, akıllı tekrar ve Türklerin zorlandığı konulara odaklanan 115 gramer ünitesi.","offers":{"@type":"Offer","price":"0","priceCurrency":"TRY"}}</script>
   <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#080c26" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +32,6 @@
   <link rel="preload" href="fonts/jakarta-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/app.css">
-  <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preload" href="data/words.json" as="fetch" crossorigin fetchpriority="low">
   <link rel="modulepreload" href="js/app.js">
@@ -26,23 +42,21 @@
   <link rel="modulepreload" href="js/notify.js">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 </head>
 <body>
   <div id="app">
-    <div class="boot">
+    <div class="boot" aria-busy="true">
       <div class="boot-logo" aria-hidden="true"></div>
-      <p>Akıcı yükleniyor…</p>
+      <h1 class="boot-title">Akıcı</h1>
+      <p class="boot-sub">Türkçe konuşanlar için İngilizce: Oxford 3000 kelime, sesli telaffuz, akıllı tekrar ve 115 gramer ünitesi.</p>
+      <span class="boot-bar" role="progressbar" aria-label="Yükleniyor"></span>
     </div>
   </div>
-  <nav id="tabbar" class="tabbar" hidden aria-label="Ana menü">
-    <a href="#/home" data-tab="home"><span class="ti ti-home" aria-hidden="true"></span><span>Bugün</span></a>
-    <a href="#/words" data-tab="words"><span class="ti ti-cards" aria-hidden="true"></span><span>Kelimeler</span></a>
-    <a href="#/grammar" data-tab="grammar"><span class="ti ti-book" aria-hidden="true"></span><span>Gramer</span></a>
-    <a href="#/profile" data-tab="profile"><span class="ti ti-user" aria-hidden="true"></span><span>Profil</span></a>
-  </nav>
+  <nav id="tabbar" class="tabbar" hidden aria-label="Ana menü"></nav><!-- links are built by js/app.js -->
   <div id="toast" class="toast" role="status" hidden></div>
-  <noscript>Akıcı'yı kullanmak için JavaScript'i etkinleştirmelisin.</noscript>
+  <noscript><p style="text-align:center;padding:0 24px">Akıcı bir web uygulamasıdır; kullanmak için tarayıcında JavaScript'i etkinleştir.</p></noscript>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

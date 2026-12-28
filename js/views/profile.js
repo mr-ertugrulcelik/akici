@@ -1,11 +1,17 @@
-import { S, save, wordStats, today, addDays, LEVELS, exportData, importData, resetAll } from '../store.js';
+import { S, save, wordStats, today, addDays, dayNum, LEVELS, resetAll, backupInfo } from '../store.js';
+import { exportBackup, importBackup } from '../backup.js';
 import { loadGrammar } from '../data.js';
 import { Audio } from '../audio.js';
-import { icon, esc, sfx, toast, modal, logo } from '../ui.js';
+import { icon, esc, sfx, toast, modal, logo, replaceRoute } from '../ui.js';
 import { enableNotifications, downloadIcs, syncReminderState, initReminders } from '../notify.js';
 import { applyTheme } from '../app.js';
 
 const DAYS = ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'];
+const ago = (d) => { const n = dayNum(today()) - dayNum(d); return n <= 0 ? 'bugün' : n === 1 ? 'dün' : `${n} gün önce`; };
+function backupLine() {
+  const b = backupInfo();
+  return `${b.last ? `Son yedek dosyan: ${ago(b.last)}.` : 'Henüz yedek dosyası almadın.'} ${b.auto ? `Otomatik cihaz içi kopya: ${ago(b.auto)}.` : ''} Telefon değiştirirsen veya tarayıcı verilerini silersen ilerlemeni yedek dosyasıyla geri yükleyebilirsin.`;
+}
 
 export async function render(root, { go }) {
   const st = S(), p = st.profile, s = st.settings, ws = wordStats();
@@ -76,6 +82,7 @@ export async function render(root, { go }) {
     <div class="card settings-group"><div class="setting"><span class="lead">${si('moon', 'ink')}<span class="lbl">Tema</span></span><select data-k="settings.theme" aria-label="Tema"><option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Sistem</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Açık</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Koyu</option></select></div></div>
 
     <h3 class="section-title">Veriler</h3>
+    <p class="small muted data-note" id="bkInfo">${backupLine()}</p>
     <div class="card settings-group">
       <button class="setting link" data-export><span class="lead">${si('download', 'turq')}<span>İlerlememi yedekle</span></span>${icon('chev', 'chev')}</button>
       <button class="setting link" data-import><span class="lead">${si('upload', 'cobalt')}<span>Yedekten geri yükle</span></span>${icon('chev', 'chev')}</button>
@@ -116,26 +123,21 @@ export async function render(root, { go }) {
     if ('test' in b.dataset) Audio.speak('Practice makes perfect. Keep going!', { el: b });
     if ('ics' in b.dataset) { downloadIcs(); toast('Takvim dosyası indirildi — açıp takvimine ekle'); }
     if ('export' in b.dataset) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([exportData()], { type: 'application/json' }));
-      a.download = `akici-yedek-${today()}.json`; document.body.appendChild(a); a.click(); a.remove();
+      exportBackup().then((r) => {
+        if (r === 'cancel') return;
+        toast(r === 'shared' ? 'Yedek hazır — Dosyalar\'a veya Drive\'a kaydet' : 'Yedek dosyası indirildi');
+        const el = root.querySelector('#bkInfo'); if (el) el.textContent = backupLine();
+      });
     }
     if ('import' in b.dataset) {
-      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json,.json';
-      inp.onchange = async () => {
-        if (!inp.files?.[0]) return;
-        try {
-          importData(await inp.files[0].text());
-          const ns = S().settings;
-          applyTheme(); sfx.enabled = ns.sfx; Audio.init(ns); syncReminderState();
-          toast('Yedek geri yüklendi'); go('home');
-        } catch { toast('Bu dosya geçerli bir Akıcı yedeği değil'); }
-      };
-      inp.click();
+      importBackup().then((r) => {
+        if (r === 'ok') { toast('Yedek geri yüklendi'); replaceRoute('home'); }
+        else if (r === 'bad') toast('Bu dosya geçerli bir Akıcı yedeği değil');
+      });
     }
     if ('reset' in b.dataset) {
       const m = modal(`<h2>Her şey silinsin mi?</h2><p class="muted mt">Serin, XP'n ve tüm kelime ilerlemen kalıcı olarak silinecek. Bu işlem geri alınamaz.</p><div class="stack mt"><button class="btn bad" data-yes>Evet, sıfırla</button><button class="btn ghost" data-close>Vazgeç</button></div>`);
-      m.el.querySelector('[data-yes]').onclick = () => { m.close(); resetAll(); go('onboarding'); };
+      m.el.querySelector('[data-yes]').onclick = () => { m.close(); resetAll(); replaceRoute('onboarding'); };
     }
   });
   if (location.hash.includes('settings')) setTimeout(() => root.querySelector('#settings')?.scrollIntoView({ behavior: 'smooth' }), 50);

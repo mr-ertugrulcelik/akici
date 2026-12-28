@@ -1,6 +1,6 @@
 import { S, save, LEVELS } from '../store.js';
 import { allWords, distractors, loadWords } from '../data.js';
-import { icon, esc, shuffle, sfx, confetti, toast, logo } from '../ui.js';
+import { icon, esc, shuffle, sfx, confetti, toast, logo, replaceRoute } from '../ui.js';
 import { enableNotifications } from '../notify.js';
 import { optionKeys } from '../check.js';
 
@@ -69,7 +69,7 @@ export function render(root, { go }) {
     Object.assign(p, { name: draft.name.trim(), level: draft.level, goalXp: draft.goalXp, reminder: draft.reminder, onboarded: true });
     p.newPerDay = { 30: 5, 50: 10, 100: 15, 200: 20 }[draft.goalXp] || 10;
     save(true); sfx.done(); confetti(60);
-    go('home');
+    replaceRoute('home'); // onboarding must not stay in history (back button)
   }
   root.addEventListener('click', async (e) => {
     const t = e.target.closest('button'); if (!t || t.closest('.session-top, .options')) return;

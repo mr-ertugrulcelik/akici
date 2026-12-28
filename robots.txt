@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mr-ertugrulcelik.github.io/akici/sitemap.xml

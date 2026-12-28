@@ -41,6 +41,8 @@ async function route() {
   let { name, params, query } = parse();
   const st = store.S();
   if (!st.profile.onboarded && name !== 'onboarding') { name = 'onboarding'; history.replaceState(history.state, '', '#/onboarding'); }
+  // Finished onboarding (e.g. back button after it): never show the welcome flow again over real progress.
+  else if (st.profile.onboarded && name === 'onboarding') { name = 'home'; history.replaceState(history.state, '', '#/home'); }
   if (!routes[name]) { name = 'home'; history.replaceState(history.state, '', '#/home'); }
   Audio.stop();
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
@@ -72,9 +74,10 @@ export function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }
 
+// The tab bar is not in the static HTML (crawlers and link previews would read it as page text).
+const TABS = [['home', 'home', 'Bugün'], ['words', 'cards', 'Kelimeler'], ['grammar', 'book', 'Gramer'], ['profile', 'user', 'Profil']];
 function setupTabbar() {
-  const ic = { home: 'home', words: 'cards', grammar: 'book', profile: 'user' };
-  tabbar.querySelectorAll('a').forEach((a) => { a.querySelector('.ti').outerHTML = icon(ic[a.dataset.tab]); });
+  tabbar.innerHTML = TABS.map(([tab, ic, label]) => `<a href="#/${tab}" data-tab="${tab}">${icon(ic)}<span>${label}</span></a>`).join('');
 }
 
 // Global delegated handlers: speak buttons + light click sound
@@ -171,6 +174,8 @@ async function boot() {
   }
   addEventListener('hashchange', route);
   await route();
+  const rec = store.recoveryInfo();
+  if (rec) toast(rec.from === 'backup' ? `Kayıt okunamadı; ${rec.at} tarihli otomatik yedekten geri yüklendi.` : 'Kayıt okunamadı ve yedek bulunamadı. Yedek dosyan varsa Profil → Yedekten geri yükle.', 6000);
   try { initReminders(); } catch (e) { /* notifications unavailable */ }
   // Non-critical work after the first screen is painted.
   idle(() => {
