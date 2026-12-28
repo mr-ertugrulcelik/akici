@@ -1,3 +1,4 @@
+import { href, routeName } from '../nav.js';
 import { S, day, goalPct, wordStats, today, addDays, dayNum, save } from '../store.js';
 import { exportBackup } from '../backup.js';
 import { canInstall, install } from '../install.js';
@@ -111,8 +112,8 @@ export async function render(root, ctx) {
   <div id="nudgeSlot">${nudge(st, ws)}</div>
   <h3 class="section-title">İlerlemen</h3>
   <div class="stats-grid">
-    <a class="stat link" href="#/words?st=mastered"><b>${ws.mastered}</b><span>Öğrenilen</span></a>
-    <a class="stat link" href="#/words?st=learning"><b>${ws.learning}</b><span>Öğreniliyor</span></a>
+    <a class="stat link" href="${href('words?st=mastered')}"><b>${ws.mastered}</b><span>Öğrenilen</span></a>
+    <a class="stat link" href="${href('words?st=learning')}"><b>${ws.learning}</b><span>Öğreniliyor</span></a>
     <div class="stat"><b>${d.nw}</b><span>Bugün yeni</span></div>
   </div>`;
 
@@ -131,7 +132,7 @@ export async function render(root, ctx) {
   if (st.seenWotd !== t) { st.seenWotd = t; save(); }
 
   // Installed PWAs can stay open across midnight: refresh "today" when the app comes back.
-  const onVis = () => { if (document.visibilityState === 'visible' && today() !== renderedFor && location.hash.startsWith('#/home')) go('home'); };
+  const onVis = () => { if (document.visibilityState === 'visible' && today() !== renderedFor && routeName() === 'home') go('home'); };
   document.addEventListener('visibilitychange', onVis);
   // The install prompt can become available after the first paint (Chrome decides asynchronously).
   const onInstallable = () => { const slot = root.querySelector('#nudgeSlot'); if (slot && !slot.children.length) slot.innerHTML = nudge(st, ws); };

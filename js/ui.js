@@ -1,3 +1,4 @@
+import * as nav from './nav.js';
 // Shared UI helpers: icons, escaping, pictures, toasts, confetti, sound effects, modals.
 
 const P = {
@@ -132,20 +133,11 @@ if (window.visualViewport) {
   vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd);
 }
 
-// ---- in-app history (so "back" buttons never leave the app after a deep link) ----
-let navIdx = history.state?.akiciNav ?? 0, replacing = false;
-if (history.state?.akiciNav == null) history.replaceState({ ...(history.state || {}), akiciNav: navIdx }, '');
-addEventListener('hashchange', () => {
-  if (history.state?.akiciNav != null) navIdx = history.state.akiciNav;
-  else { navIdx = replacing ? navIdx : navIdx + 1; history.replaceState({ akiciNav: navIdx }, ''); }
-  replacing = false;
-});
+// ---- navigation helpers (URLs live in nav.js) ----
 /** Go back inside the app if there is an in-app page behind us, otherwise open `fallback` route. */
-export function goBack(fallback = 'home') {
-  if (navIdx > 0) history.back(); else location.replace('#/' + fallback);
-}
+export const goBack = (fallback = 'home') => nav.back(fallback);
 /** Navigate without adding a history entry. */
-export function replaceRoute(path) { replacing = true; location.replace('#/' + path); }
+export const replaceRoute = (path) => nav.navigate(path, { replace: true });
 
 // ---- toast ----
 let toastTimer;
@@ -176,7 +168,7 @@ export function confetti(n = 80) {
   }
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 4200);
-  addEventListener('hashchange', () => box.remove(), { once: true });
+  nav.onRoute(() => box.remove(), { once: true });
 }
 
 // ---- sound effects (WebAudio, no files) ----

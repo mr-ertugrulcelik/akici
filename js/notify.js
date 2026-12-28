@@ -48,7 +48,7 @@ export async function show() {
   const st = S();
   const body = st.streak.n > 0 ? `🔥 ${st.streak.n} günlük serini kaybetme! Bugünkü kelimelerin seni bekliyor.` : 'Bugünkü 5 dakikalık İngilizce pratiğin hazır. Hadi başlayalım!';
   const reg = await navigator.serviceWorker?.getRegistration();
-  const opts = { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'akici-daily', data: { url: './#/home' } };
+  const opts = { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'akici-daily', data: { url: './' } };
   if (reg) reg.showNotification('Akıcı', opts); else new Notification('Akıcı', opts);
 }
 

@@ -31,11 +31,7 @@ jobs:
       - name: Build (data + service worker version)
         run: python3 tools/build_data.py
       - name: Assemble site
-        run: |
-          mkdir _site
-          cp -R index.html 404.html manifest.webmanifest sw.js og-image.jpg robots.txt sitemap.xml css js icons fonts _site/
-          mkdir _site/data && cp data/words.json data/grammar.json _site/data/
-          touch _site/.nojekyll
+        run: sh tools/assemble_site.sh
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

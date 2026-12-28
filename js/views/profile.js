@@ -1,3 +1,4 @@
+import { routeName } from '../nav.js';
 import { S, save, wordStats, today, addDays, dayNum, LEVELS, resetAll, backupInfo } from '../store.js';
 import { exportBackup, importBackup } from '../backup.js';
 import { loadGrammar } from '../data.js';
@@ -150,5 +151,5 @@ export async function render(root, { go }) {
       m.el.querySelector('[data-yes]').onclick = () => { m.close(); resetAll(); replaceRoute('onboarding'); };
     }
   });
-  if (location.hash.includes('settings')) setTimeout(() => root.querySelector('#settings')?.scrollIntoView({ behavior: 'smooth' }), 50);
+  if (routeName() === 'settings') setTimeout(() => root.querySelector('#settings')?.scrollIntoView({ behavior: 'smooth' }), 50);
 }

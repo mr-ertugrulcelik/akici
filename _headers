@@ -1,0 +1,8 @@
+# Cloudflare Pages (ignored elsewhere): always revalidate the service worker and the entry page,
+# so a new version is picked up on the next visit.
+/sw.js
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache

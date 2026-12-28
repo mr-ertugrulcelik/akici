@@ -5,6 +5,7 @@ import { Audio } from './audio.js';
 import { icon, sfx, toast } from './ui.js';
 import { initReminders } from './notify.js';
 import './install.js'; // must listen for beforeinstallprompt from the start
+import * as nav from './nav.js';
 
 const routes = {
   onboarding: () => import('./views/onboarding.js'),
@@ -29,10 +30,10 @@ let cleanup = null, navSeq = 0;
 const EARLY = new Set(['onboarding']);
 let wordsReady = null;
 
-export function go(path) { if (location.hash !== '#/' + path) location.hash = '#/' + path; else route(); }
+export function go(path) { nav.navigate(path); }
 
 function parse() {
-  const h = location.hash.replace(/^#\/?/, '');
+  const h = nav.currentPath();
   const [path, qs] = h.split('?');
   const [name, ...rest] = path.split('/');
   return { name: name || 'home', params: rest, query: new URLSearchParams(qs || '') };
@@ -42,10 +43,10 @@ async function route() {
   const seq = ++navSeq;
   let { name, params, query } = parse();
   const st = store.S();
-  if (!st.profile.onboarded && name !== 'onboarding') { name = 'onboarding'; history.replaceState(history.state, '', '#/onboarding'); }
+  if (!st.profile.onboarded && name !== 'onboarding') { name = 'onboarding'; nav.redirect('onboarding'); }
   // Finished onboarding (e.g. back button after it): never show the welcome flow again over real progress.
-  else if (st.profile.onboarded && name === 'onboarding') { name = 'home'; history.replaceState(history.state, '', '#/home'); }
-  if (!routes[name]) { name = 'home'; history.replaceState(history.state, '', '#/home'); }
+  else if (st.profile.onboarded && name === 'onboarding') { name = 'home'; nav.redirect('home'); }
+  if (!routes[name]) { name = 'home'; nav.redirect('home'); }
   Audio.stop();
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   const tabbed = TABBED.has(name);
@@ -84,7 +85,7 @@ export function applyTheme() {
 // The tab bar is not in the static HTML (crawlers and link previews would read it as page text).
 const TABS = [['home', 'home', 'Bugün'], ['words', 'cards', 'Kelimeler'], ['grammar', 'book', 'Gramer'], ['profile', 'user', 'Profil']];
 function setupTabbar() {
-  tabbar.innerHTML = TABS.map(([tab, ic, label]) => `<a href="#/${tab}" data-tab="${tab}">${icon(ic)}<span>${label}</span></a>`).join('');
+  tabbar.innerHTML = TABS.map(([tab, ic, label]) => `<a href="${nav.href(tab)}" data-tab="${tab}">${icon(ic)}<span>${label}</span></a>`).join('');
 }
 
 // Global delegated handlers: speak buttons + light click sound
@@ -179,7 +180,7 @@ async function boot() {
   } else {
     try { await wordsReady; } catch (e) { wordsFailed(e); return; }
   }
-  addEventListener('hashchange', route);
+  nav.onRoute(route);
   await route();
   const rec = store.recoveryInfo();
   if (rec) toast(rec.from === 'backup' ? `Kayıt okunamadı; ${rec.at} tarihli otomatik yedekten geri yüklendi.` : 'Kayıt okunamadı ve yedek bulunamadı. Yedek dosyan varsa Profil → Yedekten geri yükle.', 6000);

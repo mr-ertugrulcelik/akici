@@ -47,6 +47,39 @@ git add -A && git commit -m "…" && git push
    - www için GitHub kullanıcı adının `github.io` adresine (`mr-ertugrulcelik.github.io`) bir CNAME kaydı ekle.
    - Kök alan adı için GitHub'ın dört A kaydını ekle: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
 
+## Adres biçimi ve başka sunuculara taşıma
+
+Uygulama iki adres biçiminde çalışır. Hangisinin kullanılacağını `tools/set_router.py` belirler. Bu betik tüm mutlak adresleri de günceller: canonical, og/twitter, JSON-LD, manifest kısayolları, robots.txt, sitemap.xml ve 404.html.
+
+| Biçim | Örnek | Nerede |
+|---|---|---|
+| `hash` (şu an) | `/akici/#/word/12` | Her statik sunucu, GitHub Pages dahil |
+| `history` | `/word/12` | Bilinmeyen yolları index.html'e yönlendiren sunucu: Cloudflare Pages, Vercel |
+
+```bash
+python3 tools/set_router.py hash    --site https://mr-ertugrulcelik.github.io/akici/
+python3 tools/set_router.py history --site https://alanadim.com/
+python3 tools/build_data.py && sh tools/assemble_site.sh   # yayınlanacak dosyalar _site/ klasörüne
+```
+
+Ekranlar `#/` adreslerini kendileri yazmaz. Bağlantılar ve geçişler `js/nav.js` üzerinden gider. History biçimine geçildiğinde eski `#/…` bağlantılar (yer imleri, bildirimler, kurulu uygulamanın kısayolları) temiz adrese kendiliğinden çevrilir.
+
+**Cloudflare Pages**
+
+1. Depoyu bağla.
+2. Ayarlar:
+   - Build command: `python3 tools/set_router.py history && python3 tools/build_data.py && sh tools/assemble_site.sh`
+   - Output directory: `_site`
+   - Ortam değişkeni: `SITE_URL=https://alanadim.com/`
+3. History biçiminde 404.html silinir. Bu sayede Cloudflare bilinmeyen yollarda index.html'i sunar. `_headers` dosyası service worker'ın önbelleğe takılmamasını sağlar.
+
+**Vercel**
+
+1. Depoyu içe aktar. Komutlar `vercel.json` dosyasında hazır.
+2. `SITE_URL` ortam değişkenini ekle.
+
+GitHub Pages bilinmeyen yollarda 404 durum kodu döndürür, bu yüzden orada `hash` biçiminde kalınır.
+
 ## İçeriği güncelleme
 
 | Dosya | İçerik |
@@ -66,6 +99,11 @@ python3 tools/build_data.py
 
 `tools/qa/smoke.py` ve `tools/qa/perf.py` dosyaları Playwright ile sistemdeki
 Chrome'u kullanır (`pip install playwright`). Sunucu 8765 portunda açıkken çalıştırın.
+
+| Betik | Ne kontrol eder |
+|---|---|
+| `tools/qa/regress.py [adres]` | Geri tuşu, ilk açılış, yedek ve kurtarma, klavye, sekmeler arası senkron, hatalı bağlantılar. Canlı adresle de çalışır. |
+| `tools/qa/history.py` | Temiz adres biçimi (kullanım açıklaması dosyanın başında) |
 
 ## Veri ve gizlilik
 
