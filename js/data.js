@@ -72,9 +72,9 @@ export function newLeftToday() {
  *  Cached per day in state so it doesn't change mid-day once the learner starts studying it. */
 export function wordOfDay() {
   const st = S(), t = today();
-  if (st.wotd && st.wotd.d === t && W(st.wotd.id)) return W(st.wotd.id);
-  const lvl = LEVELS.indexOf(st.profile.level);
-  const pool = words.filter((w) => LEVELS.indexOf(w.lvl) >= lvl && LEVELS.indexOf(w.lvl) <= lvl + 1);
+  // Same level as the learner (re-picked when the level changes); earlier picks of the day stay stable.
+  if (st.wotd && st.wotd.d === t && W(st.wotd.id) && (st.wotd.lvl ?? W(st.wotd.id).lvl) === st.profile.level) return W(st.wotd.id);
+  const pool = words.filter((w) => w.lvl === st.profile.level);
   const n = dayNum(t);
   let pick = null;
   for (let k = 0; k < 40 && pool.length; k++) {
@@ -82,7 +82,7 @@ export function wordOfDay() {
     if (!st.words[w.id]) { pick = w; break; }
   }
   pick ||= pool[(n * 7919) % pool.length] || words[0];
-  st.wotd = { d: t, id: pick.id };
+  st.wotd = { d: t, id: pick.id, lvl: st.profile.level };
   return pick;
 }
 
@@ -109,6 +109,13 @@ const IRREG = {
   tie: 'tied|tying', move: 'moved|moves|moving', save: 'saved|saves|saving',
 };
 /** Find the token in the example sentence that realises the headword (inflections allowed). */
+/** Example sentence with the target word (inflected forms included) wrapped in <mark>. Returns safe HTML. */
+export function highlightEx(w, escape) {
+  const ex = w.ex || '', tok = findToken(w);
+  if (!tok) return escape(ex);
+  const i = ex.indexOf(tok);
+  return escape(ex.slice(0, i)) + '<mark>' + escape(tok) + '</mark>' + escape(ex.slice(i + tok.length));
+}
 export function findToken(w) {
   const hw = headword(w).toLowerCase(), ex = w.ex || '';
   if (hw.includes(' ')) { const i = ex.toLowerCase().indexOf(hw); return i >= 0 ? ex.substr(i, hw.length) : null; }
@@ -221,7 +228,7 @@ export function homophones(w) {
 
 export function levelCounts() {
   const st = S(), res = {};
-  for (const lv of LEVELS) res[lv] = { total: 0, learned: 0 };
-  for (const w of words) { res[w.lvl].total++; const c = st.words[w.id]; if (c && c.b >= 5) res[w.lvl].learned++; }
+  for (const lv of LEVELS) res[lv] = { total: 0, learned: 0, learning: 0 };
+  for (const w of words) { res[w.lvl].total++; const c = st.words[w.id]; if (c) res[w.lvl][c.b >= 5 ? 'learned' : 'learning']++; }
   return res;
 }

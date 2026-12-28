@@ -16,12 +16,21 @@ const lvBars = (n) => `<span class="lv-bars" aria-hidden="true">${[1, 2, 3, 4].m
 const GOALS = [[30, 'cup', 'Rahat', 'Günde ~5 dakika'], [50, 'bolt', 'Düzenli', 'Günde ~10 dakika'], [100, 'flame', 'Ciddi', 'Günde ~20 dakika'], [200, 'rocket', 'Yoğun', 'Günde 30+ dakika']];
 const NEW_PER_DAY = { 30: 5, 50: 10, 100: 15, 200: 20 };
 
+// Flow: welcome -> level (with optional placement test) -> first lesson at that level -> goal + reminder.
+// Each sub-screen renders into its own box so switching between them never stacks click listeners.
 export function render(root, ctx) {
-  return ctx.name === 'setup' ? setup(root, ctx) : welcome(root, ctx);
+  let cleanup = null;
+  const show = (fn, opts = {}) => {
+    cleanup && cleanup();
+    const box = document.createElement('div'); root.replaceChildren(box);
+    cleanup = fn(box, { ...opts, show }) || null;
+  };
+  show(ctx.name === 'setup' ? setup : welcome);
+  return () => cleanup && cleanup();
 }
 
-// ---- 1. Welcome: show the product (a real word card), one tap to the first lesson ----
-function welcome(root) {
+// ---- 1. Welcome: show the product (a real word card), then the level, then the first lesson ----
+function welcome(root, { show }) {
   root.innerHTML = `<div class="onb welcome"><div>
       <div class="brand-row">${logo()}<span class="wordmark">Akıcı</span></div>
       <h1>İngilizceyi her gün 5 dakikada, kalıcı öğren</h1>
@@ -33,23 +42,18 @@ function welcome(root) {
         <button class="icon-btn brand speak" data-speak="palace" aria-label="palace kelimesini dinle">${icon('speaker')}</button>
         <p class="demo-ex" lang="en">We visited the old <mark>palace</mark> in Istanbul.<small>İstanbul'daki eski sarayı ziyaret ettik.</small></p>
       </div>
-      <ul class="facts"><li>${icon('cards')}Oxford 3000 kelime</li><li>${icon('book')}115 gramer ünitesi</li><li>${icon('lock')}Ücretsiz, hesap yok</li></ul>
+      <ul class="facts"><li>${icon('cards')}Oxford 3000 kelime</li><li>${icon('book')}115 gramer ünitesi</li><li>${icon('shield')}Ücretsiz, hesap yok</li></ul>
     </div>
     <div class="stack">
       <button class="btn" data-start>Hemen başla</button>
-      <p class="fine">İlk dersin yaklaşık 2 dakika · İlerlemen bu cihazda kalır</p>
+      <p class="fine">Önce seviyeni seç, sonra 2 dakikalık ilk dersin · İlerlemen bu cihazda kalır</p>
       <button class="btn ghost" data-restore>${icon('upload')} Yedeğim var, geri yükle</button>
     </div></div>`;
   root.querySelector('h1').setAttribute('tabindex', '-1');
   root.addEventListener('click', async (e) => {
     const t = e.target.closest('button'); if (!t) return;
-    if ('start' in t.dataset) {
-      // Sensible defaults now, personal choices after the first lesson (see setup()).
-      const p = S().profile;
-      Object.assign(p, { onboarded: true, setupDone: false, level: p.level || 'A1', goalXp: 50, newPerDay: 10, reminder: p.reminder || '20:00' });
-      save(true); sfx.tap();
-      replaceRoute('learn/new');
-    } else if ('restore' in t.dataset) {
+    if ('start' in t.dataset) { sfx.tap(); show(setup, { pre: true }); }
+    else if ('restore' in t.dataset) {
       const r = await importBackup();
       if (r === 'ok') {
         const p = S().profile; p.onboarded = true; if (p.setupDone === undefined || p.setupDone === false) p.setupDone = true; save(true);
@@ -59,28 +63,41 @@ function welcome(root) {
   });
 }
 
-// ---- 2. Setup (after the first lesson, or from the home card): level, daily goal, reminder. Each step can be skipped.
-function setup(root) {
+// ---- 2. Setup: level, daily goal, reminder.
+// pre: true  -> only the level, before the very first lesson (so that lesson already fits the learner).
+// otherwise  -> after the first lesson (or from the home card): starts at the goal if the level was already chosen.
+function setup(root, { pre = false, show } = {}) {
   const st = S();
-  const draft = { level: st.profile.level, goalXp: st.profile.goalXp, reminder: st.profile.reminder || '20:00' };
-  let step = 0, placed = null, detach = null;
+  const draft = { level: st.profile.level || 'A1', goalXp: st.profile.goalXp, reminder: st.profile.reminder || '20:00' };
+  let step = !pre && st.profile.levelSet ? 1 : 0, placed = null, detach = null;
   const N = 3;
-  const head = (n) => `<div class="onb-head"><button class="icon-btn plain" data-back aria-label="Geri">${icon('back')}</button>
+  // The reminder step has its own "finish without reminder" button, so no "Atla" there.
+  const head = (n) => `<div class="onb-head"><button class="icon-btn plain nav-back" data-back aria-label="Geri">${icon('arrowL')}</button>
     <div class="dots-step" role="progressbar" aria-valuemin="1" aria-valuemax="${N}" aria-valuenow="${n}" aria-label="Adım ${n} / ${N}">${Array.from({ length: N }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>
-    <button class="btn ghost small skip" data-skip>Atla</button></div>`;
+    ${n < N ? '<button class="btn ghost small skip" data-skip>Atla</button>' : '<span class="skip" aria-hidden="true"></span>'}</div>`;
+  /** Level chosen before the first lesson: sensible defaults for the rest, asked right after that lesson. */
+  function startFirstLesson() {
+    const p = st.profile;
+    Object.assign(p, { onboarded: true, setupDone: false, levelSet: true, level: draft.level, goalXp: 50, newPerDay: 10, reminder: p.reminder || '20:00' });
+    st.wotd = null; // word of the day follows the chosen level
+    save(true);
+    replaceRoute('learn/new');
+  }
 
   const reminderStep = () => {
     const ios = isIOS(), standalone = isStandalone(), notif = 'Notification' in window;
     let note, actions;
     if (ios && !standalone) {
       note = `${icon('phone')}<span>iPhone'da bildirimler yalnızca <b>ana ekrana eklenmiş</b> uygulamalara gelir. Akıcı'yı ana ekrana ekle, sonra Profil'den bildirimleri aç. Şimdilik takvimine günlük hatırlatma ekleyebilirsin.</span>`;
-      actions = `<button class="btn" data-install>${icon('share')} Ana ekrana nasıl eklenir?</button><button class="btn secondary" data-ics>${icon('calendar')} Takvime ekle</button><button class="btn ghost" data-finish>Bitir</button>`;
+      actions = `<button class="btn" data-ics data-then="finish">${icon('calendar')} Takvime ekle ve bitir</button><button class="btn secondary" data-install>${icon('share')} Ana ekrana nasıl eklenir?</button><button class="btn ghost" data-finish>Hatırlatmasız bitir</button>`;
     } else if (!notif) {
       note = `${icon('calendar')}<span>Bu tarayıcı bildirimleri desteklemiyor. Takvimine her gün bu saatte çalan bir hatırlatma ekleyebilirsin.</span>`;
-      actions = `<button class="btn" data-ics>${icon('calendar')} Takvime ekle</button><button class="btn ghost" data-finish>Bitir</button>`;
+      actions = `<button class="btn" data-ics data-then="finish">${icon('calendar')} Takvime ekle ve bitir</button><button class="btn ghost" data-finish>Hatırlatmasız bitir</button>`;
     } else {
-      note = !standalone && canInstall() ? `${icon('phone')}<span>Hatırlatmalar, Akıcı ana ekrana yüklüyken en güvenilir şekilde gelir.</span>` : '';
-      actions = `<button class="btn" data-notify>${icon('bell')} Bildirimlere izin ver ve bitir</button>${!standalone && canInstall() ? `<button class="btn secondary" data-install>${icon('download')} Uygulamayı yükle</button>` : ''}<button class="btn ghost" data-finish>Bildirimsiz bitir</button>`;
+      // No push server behind a static site: a notification can only come while the app is open, or (installed
+      // Chromium/Android) when the browser grants background sync. The calendar alarm always works.
+      note = `${icon('info')}<span>Akıcı'nın bir sunucusu yok. Bu yüzden bildirim yalnızca uygulama açıkken${standalone ? ' ya da telefon izin verdiğinde arka planda' : canInstall() ? ' ya da ana ekrana yüklüyse' : ''} gelir. <b>Her gün kesin hatırlatma için takvimine ekle.</b></span>`;
+      actions = `<button class="btn" data-ics data-then="finish">${icon('calendar')} Takvime ekle ve bitir</button><button class="btn secondary" data-notify>${icon('bell')} Bildirimleri de aç</button>${!standalone && canInstall() ? `<button class="btn ghost" data-install>${icon('download')} Uygulamayı yükle</button>` : ''}<button class="btn ghost" data-finish>Hatırlatmasız bitir</button>`;
     }
     return `<div class="onb"><div>${head(3)}
         <h1>Ne zaman hatırlatalım?</h1>
@@ -92,11 +109,11 @@ function setup(root) {
   const steps = [
     () => `<div class="onb"><div>${head(1)}
         <h1>İngilizce seviyen nedir?</h1>
-        <p class="lead">Yeni kelimeler bu seviyeden gelir. Emin değilsen 1 dakikalık testi çöz.</p>
+        <p class="lead">${pre ? 'İlk dersin bu seviyeden başlar.' : 'Yeni kelimeler bu seviyeden gelir.'} Emin değilsen 1 dakikalık testi çöz.</p>
         ${placed ? `<div class="notice ok" role="status">${icon('target')}<span>Test sonucuna göre seviyen: <b>${placed} · ${LEVEL_INFO[placed][1]}</b>. İstersen aşağıdan değiştirebilirsin.</span></div>` : ''}
         <div class="stack mt" role="radiogroup" aria-label="Seviye">${LEVELS.map((l) => `<button class="choice ${draft.level === l ? 'on' : ''}" role="radio" aria-checked="${draft.level === l}" data-level="${l}"><span class="e">${lvBars(LEVEL_INFO[l][0])}</span><div class="grow"><b>${LEVEL_INFO[l][1]} <span class="badge ${l}">${l}</span></b><span>${LEVEL_INFO[l][2]}</span></div><i class="radio" aria-hidden="true"></i></button>`).join('')}
         <button class="btn secondary" data-test>${icon('target')} ${placed ? 'Testi tekrar çöz' : 'Seviyemi test et'}</button></div>
-        </div><div class="stack"><button class="btn" data-next>Devam</button></div></div>`,
+        </div><div class="stack"><button class="btn" data-next>${pre ? 'İlk derse başla' : 'Devam'}</button></div></div>`,
     () => `<div class="onb"><div>${head(2)}
         <h1>Günlük hedefini seç</h1>
         <p class="lead">Az ama her gün çalışmak en etkili yöntemdir. Sonradan Profil'den değiştirebilirsin.</p>
@@ -114,7 +131,8 @@ function setup(root) {
   function finish(skipped = false) {
     const p = st.profile;
     const rt = root.querySelector('#rt'); if (rt && rt.value) draft.reminder = rt.value;
-    Object.assign(p, { level: draft.level, goalXp: draft.goalXp, reminder: draft.reminder, setupDone: true });
+    if (p.level !== draft.level) st.wotd = null;
+    Object.assign(p, { level: draft.level, goalXp: draft.goalXp, reminder: draft.reminder, setupDone: true, levelSet: true });
     p.newPerDay = NEW_PER_DAY[draft.goalXp] || p.newPerDay || 10;
     save(true);
     if (!skipped) { sfx.done(); confetti(60); toast(`Planın hazır: günde ${draft.goalXp} XP, ${draft.level} seviyesi`); }
@@ -122,14 +140,14 @@ function setup(root) {
   }
   root.addEventListener('click', async (e) => {
     const t = e.target.closest('button'); if (!t || t.closest('.session-top, .options')) return;
-    if ('back' in t.dataset) { if (step === 0) goBack('home'); else { step--; draw(); } return; }
-    if ('skip' in t.dataset) { finish(true); return; }
+    if ('back' in t.dataset) { if (step > 0) { step--; draw(); } else if (pre) show(welcome); else goBack('home'); return; }
+    if ('skip' in t.dataset) { if (pre) startFirstLesson(); else finish(true); return; }
     if (t.dataset.level) { draft.level = t.dataset.level; sfx.tap(); draw(); }
     else if (t.dataset.goal) { draft.goalXp = +t.dataset.goal; sfx.tap(); draw(); }
     else if ('test' in t.dataset) { await loadWords(); placement(root, (lvl) => { if (lvl) { draft.level = lvl; placed = lvl; sfx.done(); } step = 0; draw(); }, (d) => { detach && detach(); detach = d; }); }
-    else if ('next' in t.dataset) { step++; draw(); }
+    else if ('next' in t.dataset) { if (pre) startFirstLesson(); else { step++; draw(); } }
     else if ('install' in t.dataset) { const r = await install(); if (r === 'accepted') { toast('Akıcı ana ekranına ekleniyor'); draw(); } }
-    else if ('ics' in t.dataset) { const rt = root.querySelector('#rt'); if (rt?.value) { draft.reminder = rt.value; st.profile.reminder = rt.value; save(); } downloadIcs(); toast('Takvim dosyası indirildi — açıp takvimine ekle'); }
+    else if ('ics' in t.dataset) { const rt = root.querySelector('#rt'); if (rt?.value) { draft.reminder = rt.value; st.profile.reminder = rt.value; save(); } downloadIcs(); toast('Takvim dosyası indirildi — açıp takvimine ekle', 3200); if (t.dataset.then === 'finish') finish(); }
     else if ('notify' in t.dataset) {
       if (t.disabled) return; t.disabled = true;
       draft.reminder = root.querySelector('#rt').value || '20:00'; st.profile.reminder = draft.reminder;

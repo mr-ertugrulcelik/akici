@@ -21,7 +21,8 @@ const routes = {
   profile: () => import('./views/profile.js'),
   settings: () => import('./views/profile.js'),
 };
-const TABBED = new Set(['home', 'words', 'word', 'grammar', 'unit', 'profile', 'settings']);
+// Grammar unit pages are a focused reading view (like lessons): no tab bar, the practice button sits at the bottom.
+const TABBED = new Set(['home', 'words', 'word', 'grammar', 'profile', 'settings']);
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
 let cleanup = null, navSeq = 0;

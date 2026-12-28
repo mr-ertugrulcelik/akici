@@ -43,12 +43,19 @@ with sync_playwright() as pw:
     for tag in ['og:title', 'og:description', 'og:image', 'twitter:card', 'rel="canonical"']:
         check(f'meta {tag}', tag in html)
 
-    # --- first run: welcome -> first lesson -> setup -> home, history stays clean
+    # --- first run: welcome -> level -> first lesson (at that level) -> goal + reminder -> home, history stays clean
     c, p = ctx()
     p.goto(BASE); p.wait_for_selector('.onb.welcome')
     check('welcome shows a real word card', p.locator('.demo-card').count() == 1)
-    p.click('[data-start]'); p.wait_for_selector('.session-top', timeout=15000)
-    check('"Hemen başla" opens the first lesson', hsh(p).startswith('#/learn/new'), hsh(p))
+    p.click('[data-start]'); p.wait_for_selector('[data-level]')
+    check('"Hemen başla" asks the level first', p.locator('.dots-step i.on').count() == 1 and p.locator('.choice.on[data-level]').count() == 1)
+    p.click('[data-back]'); p.wait_for_selector('.onb.welcome')
+    check('back from the level step returns to welcome', p.locator('.demo-card').count() == 1)
+    p.click('[data-start]'); p.wait_for_selector('[data-level]')
+    p.click('[data-level="B1"]'); p.click('[data-next]'); p.wait_for_selector('.session-top', timeout=15000)
+    check('level step opens the first lesson', hsh(p).startswith('#/learn/new'), hsh(p))
+    p.wait_for_selector('.flash .badge')
+    check('first lesson uses the chosen level (B1)', p.locator('.flash .badge').first.inner_text().strip() in ('B1', 'B2'), p.locator('.flash .badge').first.inner_text())
     for _ in range(80):  # same driver as smoke.py: continue / first option / type / build
         p.wait_for_timeout(250)
         if p.locator('.result').count(): break
@@ -62,9 +69,10 @@ with sync_playwright() as pw:
             p.locator('.footer-bar [data-act]').click(); continue
     check('first lesson reaches results', p.locator('.result').count() == 1)
     check('results lead to setup', 'Planını oluştur' in p.locator('.footer-bar').inner_text())
-    p.click('[data-home]'); p.wait_for_selector('.dots-step')
-    check('setup has 3 steps and a skip', p.locator('.dots-step i').count() == 3 and p.locator('[data-skip]').count() == 1)
-    p.click('[data-level="B1"]'); p.click('[data-next]'); p.click('[data-goal="100"]'); p.click('[data-next]'); p.wait_for_selector('#rt')
+    p.click('[data-home]'); p.wait_for_selector('[data-goal]')
+    check('after the lesson setup continues at the goal (step 2 of 3) with a skip', p.locator('.dots-step i.on').count() == 2 and p.locator('[data-skip]').count() == 1)
+    p.click('[data-goal="100"]'); p.click('[data-next]'); p.wait_for_selector('#rt')
+    check('reminder step: no duplicate "Atla", calendar offered', p.locator('[data-skip]').count() == 0 and p.locator('[data-ics]').count() >= 1)
     p.click('[data-finish]'); p.wait_for_selector('.hero')
     stj = json.loads(p.evaluate("localStorage.getItem('akici:v1')"))['profile']
     check('setup saved level/goal', stj['level'] == 'B1' and stj['goalXp'] == 100 and stj['setupDone'] is True, str(stj)[:80])
@@ -143,6 +151,64 @@ with sync_playwright() as pw:
     check('other tab picks up changes (name on home)', 'Zeynep' in p.locator('.greet').inner_text(), p.locator('.greet').inner_text())
     errs = p.errs + p2.errs; c.close()
     check('no console errors (phase 3)', not errs, '; '.join(errs)[:200])
+
+    # --- UX round 3
+    c, p = ctx(seed(40))
+    # meaning quiz: no picture before the answer, picture + Turkish example after a wrong answer
+    p.goto(BASE + '#/review/all'); p.wait_for_selector('.session-top')
+    seen = None
+    for _ in range(60):
+        p.wait_for_timeout(200)
+        if p.locator('.result').count(): break
+        if p.locator('.q-title').count() and 'anlamı nedir' in p.locator('.q-title').inner_text() and p.locator('.opt:not([disabled])').count():
+            before = p.locator('.q-card .pic').count()
+            right = p.evaluate("[...document.querySelectorAll('.opt')].findIndex(o => o.classList.contains('right'))")
+            p.locator('.opt:not([disabled])').last.click(); p.wait_for_timeout(400)
+            seen = (before, p.locator('.q-card .pic').count(), p.locator('.footer-bar .fb-tr').count(), p.locator('.footer-bar .fb-ex mark').count())
+            break
+        if p.locator('.footer-bar [data-next]').count(): p.locator('.footer-bar [data-next]').first.click(); continue
+        if p.locator('.footer-bar [data-c]').count(): p.locator('.footer-bar [data-c]').first.click(); continue
+        if p.locator('.opt:not([disabled])').count(): p.locator('.opt:not([disabled])').first.click(); continue
+        if p.locator('#ans:not([disabled])').count(): p.fill('#ans', 'test'); p.locator('.footer-bar [data-act]').click(); continue
+        chips = p.locator('.bank .chip:not(.used)')
+        if chips.count():
+            while chips.count(): chips.first.click()
+            p.locator('.footer-bar [data-act]').click(); continue
+    check('meaning quiz hides the picture until answered', seen is not None and seen[0] == 0 and seen[1] == 1, seen)
+    check('answer sheet shows the example translation (and the word highlighted)', seen is not None and seen[2] == 1, seen)
+    # grammar list: search, level filter, dismissible box
+    p.goto(BASE + '#/grammar'); p.wait_for_selector('.unit-tile')
+    vis = lambda: p.evaluate("[...document.querySelectorAll('.unit-tile')].filter(t => t.offsetParent).length")
+    total = vis()
+    p.fill('#gq', 'past'); p.wait_for_timeout(200); n_past = vis()
+    p.fill('#gq', 'zzqq'); p.wait_for_timeout(200); none = p.locator('#gnone:not([hidden])').count()
+    p.fill('#gq', ''); p.click('[data-glv="B1"]'); p.wait_for_timeout(200)
+    b1_ok = p.evaluate("[...document.querySelectorAll('.unit-tile')].filter(t => t.offsetParent).every(t => t.dataset.lv === 'B1')")
+    n_b1 = vis(); p.click('[data-glv=""]')
+    check('grammar search and level filter', total == 115 and 0 < n_past < 115 and none == 1 and b1_ok and n_b1 > 0, (total, n_past, none, n_b1))
+    p.click('[data-hidewhy]'); p.reload(); p.wait_for_selector('.unit-tile')
+    check('"Neden bu sıra?" can be closed and stays closed', p.locator('#whyOrder').count() == 0)
+    # unit page: no tab bar, back arrow differs from the pager, wording
+    p.goto(BASE + '#/unit/5'); p.wait_for_selector('.unit-head')
+    check('grammar unit is a focused view (no tab bar)', p.evaluate("document.getElementById('tabbar').hidden"))
+    check('unit: back arrow + separate prev/next pager', p.locator('.navbar .nav-back').count() == 1 and p.locator('.navbar .pager button').count() == 2)
+    check('unit: "Türkçe konuşanlar neden zorlanır?"', 'Türkçe konuşanlar neden zorlanır?' in p.locator('#app').inner_text())
+    # word page: highlighted example, framed slow button, pager
+    p.goto(BASE + '#/word/12'); p.wait_for_selector('.entry-status')
+    check('word page: example highlight, slow button, pager', p.locator('.example .en mark').count() == 1 and p.locator('.icon-btn.slow').count() == 1 and p.locator('.navbar .pager').count() == 1)
+    # words list: two-tone bars show words in progress
+    p.goto(BASE + '#/words'); p.wait_for_selector('.lvl-card')
+    lrn = p.evaluate("parseFloat(document.querySelector('.lvl-card > .progress.duo > i.lrn').style.width)")
+    check('words: progress bar shows words being learned', lrn > 0, lrn)
+    check('words: subtitle explains the count', 'Oxford 3000 listesinden' in p.locator('.top .sub').inner_text())
+    # home: grammar card under the goal, last-7-days caption, word of the day at the learner's level
+    p.goto(BASE + '#/home'); p.wait_for_selector('button.gram-next')
+    check('home: next grammar unit card right after the goal', p.evaluate("document.querySelector('.hero').nextElementSibling.matches('.gram-next')"))
+    check('home: streak says "Son 7 gün"', 'SON 7 GÜN' in p.locator('.week-cap').inner_text().upper())
+    lvl = p.locator('.wotd .badge').first.inner_text().strip()
+    check('home: word of the day matches the level (A2)', lvl == 'A2', lvl)
+    errs = p.errs; c.close()
+    check('no console errors (UX round 3)', not errs, '; '.join(errs)[:200])
 
     # --- corrupted storage with a backup -> restored
     bak = seed(12).replace("localStorage.setItem('akici:v1',JSON.stringify(st));", "localStorage.setItem('akici:v1:bak',JSON.stringify({at:'2026-01-01',data:st}));localStorage.setItem('akici:v1','{broken');")

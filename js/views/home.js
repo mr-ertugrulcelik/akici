@@ -2,7 +2,7 @@ import { href, routeName } from '../nav.js';
 import { S, day, goalPct, wordStats, today, addDays, dayNum, save } from '../store.js';
 import { exportBackup } from '../backup.js';
 import { canInstall, install } from '../install.js';
-import { wordOfDay, dueWords, newLeftToday, nextNewWords, posTr, loadGrammar } from '../data.js';
+import { wordOfDay, dueWords, newLeftToday, nextNewWords, posTr, loadGrammar, highlightEx } from '../data.js';
 import { icon, esc, pic, ring, toast } from '../ui.js';
 
 const DAYS = ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'];
@@ -74,12 +74,14 @@ export async function render(root, ctx) {
     </div>
     <button class="btn white" data-go="${rv > 0 || nw > 0 ? 'learn/daily' : 'learn/practice'}">${icon('star')} ${rv > 0 || nw > 0 ? 'Başla' : 'Pratik yap'}</button>
   </section>
+  <div id="gcard" class="card gram-next skeleton mt" aria-hidden="true"></div>
 
   <div class="card streak-card mt">
     <div class="head">
       <span class="fl ${st.streak.n ? '' : 'off'}">${icon('flame')}</span>
       <div class="grow"><h2>${st.streak.n ? `${st.streak.n} günlük seri` : 'Serini başlat'}</h2><div class="best">En iyi serin: ${st.streak.best} gün</div></div>
     </div>
+    <div class="week-cap" aria-hidden="true"><span>Son 7 gün</span><span>Bugün</span></div>
     <div class="week" role="list" aria-label="Son 7 gün">${week.map((ds) => {
       const dt = new Date(ds + 'T12:00:00'); const on = streakOn(ds), fz = !on && frozen.has(ds);
       return `<div role="listitem" class="d ${on ? 'on' : ''} ${fz ? 'frz' : ''} ${ds === t ? 'today' : ''}" aria-label="${DAYS_LONG[dt.getDay()]}${on ? ': çalışıldı' : fz ? ': donduruldu' : ''}">${DAYS[dt.getDay()]}<i>${on ? icon('flame') : fz ? icon('snow') : ''}</i></div>`;
@@ -98,7 +100,7 @@ export async function render(root, ctx) {
       </div>
     </button>
     <button class="icon-btn brand speak" data-speak="${esc(w.w.split(',')[0].trim())}" aria-label="${esc(w.w)} kelimesini dinle">${icon('speaker')}</button>
-    ${w.ex ? `<p class="wotd-ex" lang="en">${esc(w.ex)}</p>` : ''}
+    ${w.ex ? `<p class="wotd-ex" lang="en">${highlightEx(w, esc)}</p>` : ''}
   </div>
 
   <h3 class="section-title">Pratik</h3>
@@ -106,7 +108,6 @@ export async function render(root, ctx) {
     <button class="tile" data-go="review/all"><span class="ico c-cobalt">${icon('repeat')}</span>${due ? `<span class="count" aria-hidden="true">${due > 99 ? '99+' : due}</span>` : ''}<div class="grow"><h3>Tekrar</h3><p>${due ? `${due} kelimenin tekrar zamanı geldi` : 'Şu an tekrar edilecek kelime yok'}</p></div>${icon('chev', 'chev')}</button>
     <button class="tile" data-go="learn/new"><span class="ico c-turq">${icon('sprout')}</span><div class="grow"><h3>Yeni kelimeler</h3><p>Seviyene uygun 5 yeni kelime</p></div>${icon('chev', 'chev')}</button>
     <button class="tile" data-go="learn/listen"><span class="ico c-gold">${icon('headphones')}</span><div class="grow"><h3>Dinleme</h3><p>Duyduğun kelimeyi bul ve yaz</p></div>${icon('chev', 'chev')}</button>
-    <div id="gcard" class="tile skeleton" aria-hidden="true"></div>
   </div>
 
   <div id="nudgeSlot">${nudge(st, ws)}</div>
@@ -144,7 +145,9 @@ export async function render(root, ctx) {
     if (!units.length) { el.remove(); return; }
     const next = units.find((u) => !st.grammar[u.id]?.done) || units[0];
     const done = units.filter((u) => st.grammar[u.id]?.done).length;
-    el.outerHTML = `<button class="tile" data-go="unit/${next.id}"><span class="ico c-pom">${icon('book')}</span><div class="grow"><h3>Gramer · Ünite ${next.id}</h3><p>${esc(next.trTitle)}</p><div class="progress thin bar"><i style="width:${(done / units.length) * 100}%"></i></div></div>${icon('chev', 'chev')}</button>`;
+    const g = st.grammar[next.id];
+    el.outerHTML = `<button class="card gram-next mt" data-go="unit/${next.id}" aria-label="Sıradaki gramer ünitesi: Ünite ${next.id}, ${esc(next.trTitle)}"><span class="ico c-pom">${icon('book')}</span>
+      <div class="grow"><span class="eyebrow">Sıradaki gramer ünitesi · ${done}/${units.length}</span><h3>Ünite ${next.id} · ${esc(next.trTitle)}</h3><p>${g?.n ? `En iyi skorun %${g.best} — %70 ile tamamla` : `${next.exercises.length} soru · yaklaşık 5 dakika`}</p></div>${icon('chev', 'chev')}</button>`;
   }).catch(() => root.querySelector('#gcard')?.remove());
   return () => { document.removeEventListener('visibilitychange', onVis); removeEventListener('akici:installable', onInstallable); };
 }

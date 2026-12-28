@@ -36,10 +36,10 @@ with sync_playwright() as pw:
     p.on('pageerror', lambda e: errors.append(f'[pageerror] {e}'))
     t0 = time.time(); p.goto(BASE); p.wait_for_selector('.onb'); timings['first_screen_ms'] = int((time.time() - t0) * 1000)
     shot(p, '01-welcome')
-    p.click('[data-start]'); p.wait_for_selector('.flash'); p.wait_for_timeout(700); shot(p, '02-first-lesson')
+    p.click('[data-start]'); p.wait_for_selector('[data-level]'); shot(p, '01b-level')
+    p.click('[data-level="A2"]'); p.click('[data-next]'); p.wait_for_selector('.flash'); p.wait_for_timeout(700); shot(p, '02-first-lesson')
     ok = answer_any(p, 120); p.wait_for_timeout(500); shot(p, '03-first-result'); timings['lesson_finished'] = ok
-    p.click('[data-home]'); p.wait_for_selector('.dots-step'); shot(p, '04-setup-level')
-    p.click('[data-level="A2"]'); p.click('[data-next]'); shot(p, '05-setup-goal')
+    p.click('[data-home]'); p.wait_for_selector('[data-goal]'); shot(p, '05-setup-goal')
     p.click('[data-goal="50"]'); p.click('[data-next]'); shot(p, '06-setup-reminder'); p.click('[data-finish]')
     p.wait_for_selector('.hero'); p.wait_for_timeout(800); shot(p, '07-home')
     p.click('.hero .btn'); p.wait_for_selector('.session-top'); p.wait_for_timeout(700); shot(p, '08-daily')

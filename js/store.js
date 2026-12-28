@@ -19,7 +19,7 @@ function fresh() {
   return {
     v: 1,
     profile: { name: '', level: 'A1', goalXp: 50, newPerDay: 10, reminder: '20:00', onboarded: false, setupDone: false, created: today() },
-    settings: { theme: 'auto', sfx: true, autoplay: true, rate: 0.9, accent: 'en-GB', voice: '', notify: false, showTr: true },
+    settings: { theme: 'auto', sfx: true, autoplay: true, rate: 0.9, accent: 'en-GB', voice: '', notify: false, showTr: true, hideWhyOrder: false },
     words: {},   // id -> { b: box, due: 'YYYY-MM-DD', s: seen, r: right, w: wrong, l: last 'YYYY-MM-DD', k: known-skip }
     grammar: {}, // unitId -> { best, done, n, l, read }
     days: {},    // 'YYYY-MM-DD' -> { xp, nw, rv, gx, ms }

@@ -1,5 +1,5 @@
 import { S, LEVELS, MASTERED, today, dayNum, isDue } from '../store.js';
-import { allWords, W, CATS, posTr, levelCounts } from '../data.js';
+import { allWords, W, CATS, posTr, levelCounts, highlightEx } from '../data.js';
 import { icon, esc, pic, goBack, replaceRoute } from '../ui.js';
 
 const PAGE = 60;
@@ -28,14 +28,17 @@ function browse(root, { go, query }) {
   if (query.get('cat')) memo = { ...memo, cats: true, cat: query.get('cat'), q: '' };
   if (query.get('st')) memo = { ...memo, st: STATUS.some(([k]) => k === query.get('st')) ? query.get('st') : 'all', cats: false, cat: '' };
   const words = allWords(), lc = levelCounts();
-  const total = words.length, learned = Object.values(lc).reduce((a, b) => a + b.learned, 0);
+  const total = words.length, sum = (k) => Object.values(lc).reduce((a, b) => a + b[k], 0);
+  const learned = sum('learned'), learning = sum('learning');
+  // Two-tone bar: dark = learned, light = being learned (so the first lesson already shows progress).
+  const duo = (a, b, n) => `<span class="progress duo"><i class="lrn" style="width:${n ? ((a + b) / n) * 100 : 0}%"></i><i style="width:${n ? (a / n) * 100 : 0}%"></i></span>`;
   root.innerHTML = `
-    <header class="top"><div><h1>Kelimeler</h1><div class="sub">Oxford 3000 kelime listesi</div></div></header>
-    <div class="card lvl-card">
-      <div class="between"><div class="total"><b>${learned}</b><span>/ ${total} öğrenildi</span></div><span class="tiny muted num" style="font-weight:700">%${Math.round((learned / total) * 100)}</span></div>
-      <div class="progress good mt" style="margin-top:12px"><i style="width:${(learned / total) * 100}%"></i></div>
+    <header class="top"><div><h1>Kelimeler</h1><div class="sub">Oxford 3000 listesinden ${total} kelime</div></div></header>
+    <div class="card lvl-card compact">
+      <div class="between"><div class="total"><b>${learned}</b><span>öğrenildi</span>${learning ? `<span class="lrn-n">· ${learning} öğreniliyor</span>` : ''}</div><span class="tiny muted num" style="font-weight:700">%${Math.round((learned / total) * 100)}</span></div>
+      ${duo(learned, learning, total)}
       <div class="lvl-grid">
-        ${LEVELS.map((l) => `<button data-lvl="${l}" aria-label="${l}: ${lc[l].learned} / ${lc[l].total} öğrenildi"><span class="badge ${l}">${l}</span><b>${lc[l].learned}<span class="muted">/${lc[l].total}</span></b><span class="progress"><i style="width:${lc[l].total ? (lc[l].learned / lc[l].total) * 100 : 0}%"></i></span></button>`).join('')}
+        ${LEVELS.map((l) => `<button data-lvl="${l}" aria-label="${l}: ${lc[l].learned} / ${lc[l].total} öğrenildi, ${lc[l].learning} öğreniliyor"><span class="row"><span class="badge ${l}">${l}</span><b>${lc[l].learned}<span class="muted">/${lc[l].total}</span></b></span>${duo(lc[l].learned, lc[l].learning, lc[l].total)}</button>`).join('')}
       </div>
     </div>
     <div class="search mt">${icon('search')}<input id="q" type="search" placeholder="İngilizce veya Türkçe ara…" value="${esc(memo.q)}" aria-label="Kelime ara" autocomplete="off"></div>
@@ -151,7 +154,7 @@ function browse(root, { go, query }) {
 function detail(root, { params, go }) {
   const w = W(params[0]);
   if (!w) {
-    root.innerHTML = `<div class="navbar"><button class="icon-btn plain" data-back aria-label="Geri">${icon('back')}</button><span class="title">Kelime</span><span style="width:44px"></span></div>
+    root.innerHTML = `<div class="navbar"><button class="icon-btn plain nav-back" data-back aria-label="Geri">${icon('arrowL')}</button><span class="title">Kelime</span><span style="width:44px"></span></div>
       <div class="empty"><div class="e">${icon('search')}</div><h3>Kelime bulunamadı</h3><p>Bağlantı eski veya hatalı olabilir.</p><button class="btn mt" data-back>Kelimelere dön</button></div>`;
     root.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) goBack('words'); });
     return;
@@ -165,11 +168,11 @@ function detail(root, { params, go }) {
   const stIco = !c ? ['c-ink', 'sprout'] : c.b >= MASTERED ? ['c-turq', 'check'] : ['c-cobalt', 'repeat'];
   root.innerHTML = `
     <div class="navbar">
-      <button class="icon-btn plain" data-back aria-label="Geri">${icon('back')}</button>
+      <button class="icon-btn plain nav-back" data-back aria-label="Listeye dön">${icon('arrowL')}</button>
       <span class="title" aria-hidden="true">${CATS[w.cat] ? esc(CATS[w.cat][0]) : 'Kelime'}</span>
-      <div class="row">
-        <button class="icon-btn plain" data-nav="${prev ? prev.id : ''}" aria-label="Önceki kelime" ${prev ? '' : 'disabled'}>${icon('back')}</button>
-        <button class="icon-btn plain" data-nav="${next ? next.id : ''}" aria-label="Sonraki kelime" ${next ? '' : 'disabled'}>${icon('chev')}</button>
+      <div class="pager" role="group" aria-label="Kelimeler arasında gez">
+        <button data-nav="${prev ? prev.id : ''}" aria-label="Önceki kelime" ${prev ? '' : 'disabled'}>${icon('back')}</button>
+        <button data-nav="${next ? next.id : ''}" aria-label="Sonraki kelime" ${next ? '' : 'disabled'}>${icon('chev')}</button>
       </div>
     </div>
     <article class="card flash">
@@ -177,11 +180,11 @@ function detail(root, { params, go }) {
       <div class="row head-row"><h1 class="word" lang="en">${esc(w.w)}</h1></div>
       <div class="row" style="justify-content:center;gap:8px;margin-top:6px">
         ${w.ipa ? `<span class="ipa" style="margin:0">${esc(w.ipa)}</span>` : ''}
-        <button class="icon-btn brand speak" data-speak="${esc(hw)}" aria-label="Dinle">${icon('speaker')}</button><button class="icon-btn plain speak" data-speak="${esc(hw)}" data-slow="1" aria-label="Yavaş dinle">${icon('turtle')}</button>
+        <button class="icon-btn brand speak" data-speak="${esc(hw)}" aria-label="Dinle">${icon('speaker')}</button><button class="icon-btn speak slow" data-speak="${esc(hw)}" data-slow="1" aria-label="Yavaş dinle">${icon('turtle')}</button>
       </div>
       <div class="meta"><span class="badge ${w.lvl}">${w.lvl}</span><span class="badge soft">${esc(posTr(w.pos))}</span>${CATS[w.cat] ? `<span class="badge soft">${CATS[w.cat][0]}</span>` : ''}</div>
       <div class="tr">${esc(w.tr)}</div>
-      <div class="example"><div class="grow"><div class="en" lang="en">${esc(w.ex)}</div><div class="extr">${esc(w.exTr)}</div></div><button class="icon-btn brand speak" data-speak="${esc(w.ex)}" aria-label="Cümleyi dinle">${icon('speaker')}</button></div>
+      <div class="example"><div class="grow"><div class="en" lang="en">${highlightEx(w, esc)}</div><div class="extr">${esc(w.exTr)}</div></div><button class="icon-btn brand speak" data-speak="${esc(w.ex)}" aria-label="Cümleyi dinle">${icon('speaker')}</button></div>
       ${w.note ? `<div class="note">${icon('bulb')}<span>${esc(w.note)}</span></div>` : ''}
     </article>
     <div class="card mt">

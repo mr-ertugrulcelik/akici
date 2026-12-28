@@ -29,8 +29,13 @@ function sections(units) {
   return out;
 }
 
+// Grammar list filters, remembered between visits.
+let gmemo = { q: '', lv: '' };
+const gfold = (s) => String(s).toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+
 function list(root, { go }, units) {
   const st = S();
+  const levels = ['A1', 'A2', 'B1', 'B2'].filter((l) => units.some((u) => u.level === l));
   const done = units.filter((u) => st.grammar[u.id]?.done).length;
   const pct = Math.round((done / units.length) * 100);
   const next = units.find((u) => !st.grammar[u.id]?.done);
@@ -47,19 +52,53 @@ function list(root, { go }, units) {
       ${done >= 3 ? `<button class="btn secondary" data-go="practice/mix">${icon('shuffle')} Karışık tekrar</button>` : ''}
       </div>
     </div>
-    <div class="why mt"><h3>${icon('bulb')} Neden bu sıra?</h3><p>Üniteler Türkçe konuşanların en çok zorlandığı noktaları — "to be" fiili, a/the, present perfect, edatlar, kelime sırası — Türkçeyle karşılaştırarak anlatır. Her üniteyi %70 ve üzeri başarıyla geçince tamamlanmış sayılır.</p></div>
+    ${st.settings.hideWhyOrder ? '' : `<div class="why mt" id="whyOrder"><button class="icon-btn plain why-x" data-hidewhy aria-label="Bu açıklamayı kapat">${icon('x')}</button><h3>${icon('bulb')} Neden bu sıra?</h3><p>Üniteler Türkçe konuşanların en çok zorlandığı noktaları — "to be" fiili, a/the, present perfect, edatlar, kelime sırası — Türkçeyle karşılaştırarak anlatır. Her üniteyi %70 ve üzeri başarıyla geçince tamamlanmış sayılır.</p></div>`}
+    <div class="search mt">${icon('search')}<input id="gq" type="search" placeholder="Konu ara: past, edat, soru…" value="${esc(gmemo.q)}" aria-label="Gramer ünitesi ara" autocomplete="off"></div>
+    <div class="seg chips" role="group" aria-label="Seviye">
+      <button data-glv="" class="${gmemo.lv ? '' : 'on'}" aria-pressed="${!gmemo.lv}">Tümü</button>
+      ${levels.map((l) => `<button data-glv="${l}" class="${gmemo.lv === l ? 'on' : ''}" aria-pressed="${gmemo.lv === l}">${l}</button>`).join('')}
+    </div>
+    <div id="gnone" class="empty" hidden><div class="e">${icon('search')}</div><h3>Ünite bulunamadı</h3><p>Başka bir kelimeyle ara ya da seviye filtresini kaldır.</p></div>
+    <div id="glist">
     ${sections(units).map((s) => {
       const sd = s.units.filter((u) => st.grammar[u.id]?.done).length;
       return `<div class="sec-head"><h2>${esc(SECTION_TR[s.name] || s.name)}</h2><span class="tiny ${sd === s.units.length ? 'full' : ''}">${sd}/${s.units.length}</span></div>
         <div class="list">${s.units.map((u) => {
           const g = st.grammar[u.id];
-          return `<button class="tile unit-tile ${g?.done ? 'done' : g ? 'started' : ''}" data-go="unit/${u.id}"><span class="ico">${g?.done ? icon('check') : u.id}</span>
+          return `<button class="tile unit-tile ${g?.done ? 'done' : g ? 'started' : ''}" data-go="unit/${u.id}" data-lv="${u.level}" data-k="${esc(gfold([u.id, u.title, u.trTitle, SECTION_TR[u.section] || '', u.section].join(' ')))}"><span class="ico">${g?.done ? icon('check') : u.id}</span>
             <div class="grow"><h3>${esc(u.trTitle)}</h3><p><span class="en" lang="en">${esc(u.title)}</span> <span class="badge ${u.level}">${u.level}</span></p>
             ${g && g.n ? `<div class="progress thin bar ${g.done ? 'good' : ''}"><i style="width:${g.best}%"></i></div>` : ''}</div>${icon('chev', 'chev')}</button>`;
         }).join('')}
-        ${sd === s.units.length && s.units.length > 1 ? `<button class="btn secondary small" style="width:100%" data-go="practice/exam/${encodeURIComponent(s.name)}">${icon('trophy')} Bölüm sınavı</button>` : ''}</div>`;
-    }).join('')}`;
-  root.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
+        ${sd === s.units.length && s.units.length > 1 ? `<button class="btn secondary small exam" style="width:100%" data-go="practice/exam/${encodeURIComponent(s.name)}">${icon('trophy')} Bölüm sınavı</button>` : ''}</div>`;
+    }).join('')}
+    </div>`;
+  const glist = root.querySelector('#glist'), gq = root.querySelector('#gq');
+  function applyFilter() {
+    const q = gfold(gmemo.q.trim()), on = !!(q || gmemo.lv);
+    let any = 0;
+    glist.querySelectorAll('.sec-head').forEach((h) => {
+      const box = h.nextElementSibling; let n = 0;
+      box.querySelectorAll('.unit-tile').forEach((t) => {
+        const ok = (!gmemo.lv || t.dataset.lv === gmemo.lv) && (!q || t.dataset.k.includes(q));
+        t.hidden = !ok; if (ok) n++;
+      });
+      box.querySelectorAll('.exam').forEach((b) => { b.hidden = on; });
+      h.hidden = box.hidden = !n; any += n;
+    });
+    root.querySelector('#gnone').hidden = any > 0;
+  }
+  gq.addEventListener('input', () => { gmemo.q = gq.value; applyFilter(); });
+  root.addEventListener('click', (e) => {
+    const lvB = e.target.closest('[data-glv]');
+    if (lvB) {
+      gmemo.lv = lvB.dataset.glv;
+      root.querySelectorAll('[data-glv]').forEach((b) => { const on = b === lvB; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      applyFilter(); return;
+    }
+    if (e.target.closest('[data-hidewhy]')) { st.settings.hideWhyOrder = true; save(); root.querySelector('#whyOrder')?.remove(); return; }
+    const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
+  });
+  if (gmemo.q || gmemo.lv) applyFilter();
 }
 
 const exItem = (e) => `<div class="ex-item"><div class="grow"><div class="en" lang="en">${esc(e.en)}</div><div class="tr">${esc(e.tr)}</div></div><button class="icon-btn brand speak" data-speak="${esc(e.en)}" aria-label="Dinle">${icon('speaker')}</button></div>`;
@@ -78,11 +117,11 @@ function lesson(root, { params, go }, units) {
   const tone = sections(units).findIndex((x) => x.name === u.section) % TONES;
   root.innerHTML = `
     <div class="navbar">
-      <button class="icon-btn plain" data-go="grammar" aria-label="Gramer listesi">${icon('back')}</button>
+      <button class="icon-btn plain nav-back" data-go="grammar" aria-label="Gramer listesine dön">${icon('arrowL')}</button>
       <span class="title" aria-hidden="true">${esc(SECTION_TR[u.section] || u.section)}</span>
-      <div class="row">
-        <button class="icon-btn plain" data-go="${prev ? 'unit/' + prev.id : ''}" aria-label="Önceki ünite" ${prev ? '' : 'disabled'}>${icon('back')}</button>
-        <button class="icon-btn plain" data-go="${next ? 'unit/' + next.id : ''}" aria-label="Sonraki ünite" ${next ? '' : 'disabled'}>${icon('chev')}</button>
+      <div class="pager" role="group" aria-label="Üniteler arasında gez">
+        <button data-go="${prev ? 'unit/' + prev.id : ''}" aria-label="Önceki ünite" ${prev ? '' : 'disabled'}>${icon('back')}</button>
+        <button data-go="${next ? 'unit/' + next.id : ''}" aria-label="Sonraki ünite" ${next ? '' : 'disabled'}>${icon('chev')}</button>
       </div>
     </div>
     <header class="unit-head brand-surface motif fade-l tone-${tone}">
@@ -91,7 +130,7 @@ function lesson(root, { params, go }, units) {
       <p>${inline(u.summary)}</p>
       ${g && g.n ? `<span class="status">${g.done ? icon('check') + ' Tamamlandı' : icon('chart') + ' Devam ediyor'} · En iyi skor: %${g.best}</span>` : ''}
     </header>
-    <div class="why mt"><h3>${icon('alert')} Türkler neden zorlanır?</h3><p>${inline(u.whyHard)}</p></div>
+    <div class="why mt"><h3>${icon('alert')} Türkçe konuşanlar neden zorlanır?</h3><p>${inline(u.whyHard)}</p></div>
     <div class="stack-lg mt">
       ${u.blocks.map((b, i) => `<section class="card gblock"><h3><span class="n">${i + 1}</span><span>${esc(b.h)}</span></h3><div class="txt">${rich(b.text)}</div>${table(b.table)}<div class="ex-list">${(b.examples || []).map(exItem).join('')}</div></section>`).join('')}
       <section class="card mistakes-card"><h3>${icon('x')} Sık yapılan hatalar</h3><div class="stack mt">${u.mistakes.map((m) => `<div class="mistake"><span class="w" lang="en"><i aria-label="Yanlış">${icon('x')}</i><span>${esc(m.wrong)}</span></span><span class="r" lang="en"><i aria-label="Doğru">${icon('check')}</i><span>${esc(m.right)}</span></span><span class="n">${inline(m.note)}</span></div>`).join('')}</div></section>

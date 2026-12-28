@@ -1,6 +1,6 @@
 // Word learning & review session engine.
 import { S, introduce, proveKnown, grade, addXp, touchStreak, day, save, MASTERED, requestPersist } from '../store.js';
-import { nextNewWords, dueWords, distractors, W, allWords, newLeftToday, posTr, CATS, headword, findToken, gapOptions, homophones } from '../data.js';
+import { nextNewWords, dueWords, distractors, W, allWords, newLeftToday, posTr, CATS, headword, findToken, highlightEx, gapOptions, homophones } from '../data.js';
 import { Audio } from '../audio.js';
 import { icon, esc, pic, shuffle, confetti, sfx, toast, modal, buzz, countUp, replaceRoute } from '../ui.js';
 import { compare, feedback, actionBar, optionKeys, wordBank, tokenize, modalOpen } from '../check.js';
@@ -9,13 +9,9 @@ const XP_RIGHT = 10, XP_DONE = 15, XP_PERFECT = 10;
 const shortTr = (w) => w.tr.split(',').slice(0, 2).map((s) => s.trim()).join(', ');
 let vocabSet = null; // every headword: a real word typed by mistake is never "just a typo"
 const vocab = () => (vocabSet ||= new Set(allWords().flatMap((w) => w.w.toLowerCase().split(',').map((x) => x.trim()))));
-function highlight(w) {
-  const tok = findToken(w);
-  if (!tok) return esc(w.ex);
-  const i = w.ex.indexOf(tok);
-  return esc(w.ex.slice(0, i)) + '<mark>' + esc(tok) + '</mark>' + esc(w.ex.slice(i + tok.length));
-}
+const highlight = (w) => highlightEx(w, esc);
 const speakBtn = (text, label = 'Dinle', cls = 'brand') => `<button class="icon-btn ${cls} speak" data-speak="${esc(text)}" aria-label="${esc(label)}">${icon('speaker')}</button>`;
+const slowBtn = (text) => `<button class="icon-btn speak slow" data-speak="${esc(text)}" data-slow="1" aria-label="Yavaş dinle">${icon('turtle')}</button>`;
 const autoplay = (text, delay = 250) => { if (S().settings.autoplay) setTimeout(() => Audio.speak(text), delay); };
 
 // ---------------- plan building ----------------
@@ -161,7 +157,7 @@ export async function render(root, { params, go }) {
     stage.innerHTML = `<p class="q-title center">Yeni kelime</p>
       <div class="card flash mt">
         ${pic(w.e, w.id, 168)}
-        <div class="row head-row"><div class="word" lang="en">${esc(w.w)}</div>${speakBtn(headword(w))}</div>
+        <div class="row head-row"><div class="word" lang="en">${esc(w.w)}</div>${speakBtn(headword(w))}${slowBtn(headword(w))}</div>
         <div class="ipa">${esc(w.ipa || '')}</div>
         <div class="meta"><span class="badge ${w.lvl}">${w.lvl}</span><span class="badge soft">${esc(posTr(w.pos))}</span>${w.gloss ? `<span class="badge soft">${esc(w.gloss)}</span>` : ''}</div>
         <div class="tr">${esc(w.tr)}</div>
@@ -171,7 +167,7 @@ export async function render(root, { params, go }) {
     autoplay(headword(w));
     return new Promise((res) => {
       const bar2 = document.createElement('div'); bar2.className = 'footer-bar';
-      bar2.innerHTML = `<div class="in two"><button class="btn secondary" data-k>Biliyorum, sına</button><button class="btn" data-c>Devam ${icon('chev')}</button></div>`;
+      bar2.innerHTML = `<div class="in two"><button class="btn secondary" data-k>Biliyorum, test et</button><button class="btn" data-c>Devam ${icon('chev')}</button></div>`;
       root.querySelector('.footer-bar')?.remove(); root.appendChild(bar2);
       const onKey = (e) => { if (e.key === 'Enter' && !modalOpen() && !e.target.closest?.('button')) { e.preventDefault(); end(false); } };
       let ended = false;
@@ -188,9 +184,9 @@ export async function render(root, { params, go }) {
 
   // ---- exercises ----
   function answerBody(w) {
-    return `<b lang="en">${esc(w.w)}</b> — ${esc(w.tr)}<div class="row fb-ex"><span class="grow" lang="en">${esc(w.ex)}</span>${speakBtn(w.ex, 'Cümleyi dinle', 'plain')}</div>`;
+    return `<b lang="en">${esc(w.w)}</b> — ${esc(w.tr)}<div class="row fb-ex"><span class="grow"><span lang="en">${highlight(w)}</span>${w.exTr ? `<small class="fb-tr">${esc(w.exTr)}</small>` : ''}</span>${speakBtn(w.ex, 'Cümleyi dinle', 'plain')}</div>`;
   }
-  function choose(step, { title, main, options, correctIdx, speakOnPick }) {
+  function choose(step, { title, main, options, correctIdx, speakOnPick, reveal }) {
     stage.innerHTML = `<p class="q-title">${title}</p>${main}
       <div class="options">${options.map((o, i) => `<button class="opt" data-i="${i}"><span class="k">${i + 1}</span><span class="grow">${esc(o)}</span></button>`).join('')}</div>`;
     root.querySelector('.footer-bar')?.remove();
@@ -204,6 +200,7 @@ export async function render(root, { params, go }) {
         stage.querySelector(`.opt[data-i="${correctIdx}"]`).classList.add('right');
         if (ok) buzz(12);
         if (speakOnPick) Audio.speak(speakOnPick);
+        if (reveal) stage.querySelector('.q-card')?.insertAdjacentHTML('afterbegin', `<span class="reveal-pic">${reveal}</span>`);
         detach && detach(); detach = null;
         await feedback(root, { ok, title: ok ? null : 'Doğru cevap:', body: answerBody(step.w) });
         res(ok);
@@ -259,7 +256,8 @@ export async function render(root, { params, go }) {
         autoplay(hw);
         return choose(step, {
           title: 'Bu kelimenin anlamı nedir?',
-          main: `<div class="q-card">${pic(w.e, w.id, 88)}<div class="grow"><div class="q-main" lang="en">${esc(w.w)}</div><div class="sub ipa-i">${esc(w.ipa || '')}</div></div>${speakBtn(hw)}</div>`,
+          reveal: pic(w.e, w.id, 88),
+          main: `<div class="q-card no-pic"><div class="grow"><div class="q-main" lang="en">${esc(w.w)}</div><div class="sub ipa-i">${esc(w.ipa || '')}</div></div>${speakBtn(hw)}</div>`,
           options: opts.map(shortTr), correctIdx: opts.indexOf(w),
         });
       }
@@ -367,7 +365,7 @@ export async function render(root, { params, go }) {
       <p class="muted mt">${learned ? `${learned} yeni kelimeye başladın. ` : ''}${proven ? `${proven} kelimeyi zaten bildiğini gösterdin. ` : ''}${reviewed ? `${reviewed} kelime tekrar ettin.` : ''}${mastered ? ` ${mastered} kelime kalıcı hafızaya geçti.` : ''}</p>
       <div class="kpis"><div class="kpi xp"><small>${icon('gem')}XP</small><b data-count="${xp}" data-pre="+">+${xp}</b></div><div class="kpi acc"><small>${icon('target')}Doğruluk</small><b data-count="${acc}" data-pre="%">%${acc}</b></div><div class="kpi str"><small>${icon('flame')}Seri</small><b>${streak.n}</b></div></div>
       ${streak.extended ? `<div class="extended"><span class="fl">${icon('flame')}</span><div><b>Serin ${streak.n} güne çıktı!</b><p>Yarın tekrar gel, serini büyütmeye devam et.</p></div></div>` : ''}
-      ${!S().profile.setupDone ? '<p class="small muted mt">Şimdi seviyeni ve günlük hedefini seçelim — 1 dakika sürer.</p>' : ''}
+      ${!S().profile.setupDone ? '<p class="small muted mt">Şimdi günlük hedefini ve hatırlatma saatini seçelim — 1 dakika sürer.</p>' : ''}
       ${bestCombo >= 5 ? `<p class="small muted mt">En uzun doğru serin: ${bestCombo}</p>` : ''}
     </div>`;
     countUp(stage);
